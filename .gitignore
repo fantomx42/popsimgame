@@ -1,0 +1,19 @@
+# Rust / Cargo build artifacts
+/target/
+**/*.rs.bk
+
+# Logs
+*.log
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Local environment / secrets
+.env
+.env.local
