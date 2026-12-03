@@ -1,52 +1,159 @@
-use sim_core::{Simulation, MIN_STRUCTURE_SPACING};
+mod report;
+
+use report::{
+    check_new_structures, diff, snapshot, to_human, to_json, EventKind, RunReport, TimelineEvent,
+};
+use sim_core::Simulation;
+use std::process::exit;
 use std::time::Instant;
 
+struct Args {
+    seed: u64,
+    years: u32,
+    trace: bool,
+    json: bool,
+    out: Option<String>,
+}
+
+impl Args {
+    fn parse() -> Result<Self, String> {
+        let mut args = Args { seed: 42, years: 1, trace: false, json: false, out: None };
+        let mut it = std::env::args().skip(1);
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--seed" => {
+                    args.seed = it.next().ok_or("--seed requires a value")?.parse().map_err(|_| "--seed: invalid u64")?;
+                }
+                "--years" => {
+                    args.years = it.next().ok_or("--years requires a value")?.parse().map_err(|_| "--years: invalid u32")?;
+                }
+                "--trace" => args.trace = true,
+                "--json" => args.json = true,
+                "--out" => {
+                    args.out = Some(it.next().ok_or("--out requires a path")?);
+                }
+                "--help" | "-h" => {
+                    print_usage();
+                    exit(0);
+                }
+                other => return Err(format!("unknown flag: {other}")),
+            }
+        }
+        if args.years == 0 {
+            return Err("--years must be at least 1".into());
+        }
+        Ok(args)
+    }
+}
+
+fn print_usage() {
+    println!(
+        "Usage: tools [--seed <u64>] [--years <u32>] [--trace] [--json] [--out <path>]\n\
+         \n\
+         Options:\n\
+         \x20 --seed <u64>   RNG seed (default 42)\n\
+         \x20 --years <u32>  years to simulate (default 1)\n\
+         \x20 --trace       print a per-hour line for every hour\n\
+         \x20 --json        emit a machine-readable JSON report instead of human\n\
+         \x20 --out <path>  write the report to a file (same format as stdout)\n\
+         \x20 --help        show this help"
+    );
+}
+
 fn main() {
-    let mut sim = Simulation::new(42);
-    let total_hours = 24 * 365; // 1 full simulated year (8,760 hours)
+    let args = match Args::parse() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("error: {e}");
+            print_usage();
+            exit(2);
+        }
+    };
+
+    let mut sim = Simulation::new(args.seed);
+    let total_hours = 24 * 365 * args.years;
 
     let start = Instant::now();
+    let mut timeline: Vec<TimelineEvent> = Vec::new();
+    let mut violations = Vec::new();
+    let mut prev = snapshot(&sim);
+
     for _ in 0..total_hours {
         sim.step_hour();
+        let curr = snapshot(&sim);
+        for ev in diff(&prev, &curr, &sim) {
+            if args.trace {
+                println!("d{} h{}: {}", ev.day, ev.hour, detail_for(&ev));
+            }
+            timeline.push(ev);
+        }
+        let new_violations = check_new_structures(&sim, prev.structures_len);
+        for v in &new_violations {
+            if args.trace {
+                println!("d{} h{}: spacing violation between structures {} and {}", v.day, v.hour, v.id_a, v.id_b);
+            }
+            timeline.push(TimelineEvent {
+                day: v.day,
+                hour: v.hour,
+                kind: EventKind::StructureSpacingViolation { id_a: v.id_a, id_b: v.id_b, r: v.r, c: v.c },
+            });
+        }
+        violations.extend(new_violations);
+        prev = curr;
     }
     let elapsed = start.elapsed();
 
-    // Verify minimum structure spacing invariant
-    for i in 0..sim.grid.structures.len() {
-        for j in (i + 1)..sim.grid.structures.len() {
-            let a = &sim.grid.structures[i];
-            let b = &sim.grid.structures[j];
-            let overlapping = (a.r - b.r).abs() < MIN_STRUCTURE_SPACING
-                && (a.c - b.c).abs() < MIN_STRUCTURE_SPACING;
-            assert!(
-                !overlapping,
-                "Spacing violation between structure {} and {}",
-                a.id, b.id
-            );
+    let report = RunReport {
+        seed: args.seed,
+        hours: total_hours,
+        days: sim.day,
+        elapsed_secs: elapsed.as_secs_f64(),
+        ticks_per_sec: total_hours as f64 / elapsed.as_secs_f64(),
+        era: sim.culture.current_era.name().to_string(),
+        era_bp: sim.culture.current_era.bp().to_string(),
+        population: sim.humans.len(),
+        births: sim.humans.births,
+        marriages: sim.culture.marriages,
+        quarrels: sim.culture.quarrels,
+        structures: sim.grid.structures.len(),
+        footpaths: sim.grid.footpath_count,
+        tracks: sim.grid.track_count,
+        stone_roads: sim.grid.stone_road_count,
+        mean_piety: sim.culture.mean_piety,
+        mean_diplomacy: sim.culture.mean_diplomacy,
+        violations,
+        timeline,
+    };
+
+    let output = if args.json { to_json(&report) } else { to_human(&report) };
+
+    if let Some(path) = &args.out {
+        if let Err(e) = std::fs::write(path, &output) {
+            eprintln!("error: could not write report to {path}: {e}");
+            exit(2);
         }
+        println!("Report written to {path}");
+    } else {
+        println!("{output}");
     }
 
-    println!(
-        "Simulated {} days ({} hours) across 201,600 cells in {:.2?} ({:.0} ticks/sec)",
-        sim.day,
-        total_hours,
-        elapsed,
-        total_hours as f64 / elapsed.as_secs_f64()
-    );
-    println!(
-        "Era: {} ({}) | Pop: {} (Births: {}, Marriages: {}, Quarrels: {})",
-        sim.culture.current_era.name(),
-        sim.culture.current_era.bp(),
-        sim.humans.len(),
-        sim.humans.births,
-        sim.culture.marriages,
-        sim.culture.quarrels
-    );
-    println!(
-        "Structures: {} | Footpaths: {} | Tracks: {} | Stone Roads: {}",
-        sim.grid.structures.len(),
-        sim.grid.footpath_count,
-        sim.grid.track_count,
-        sim.grid.stone_road_count
-    );
+    if !report.violations.is_empty() {
+        eprintln!("\n{} spacing violation(s) detected", report.violations.len());
+        exit(1);
+    }
+}
+
+fn detail_for(ev: &TimelineEvent) -> String {
+    match &ev.kind {
+        EventKind::StructurePlaced { id, kind, r, c, builder } => {
+            format!("structure {id} ({kind}) placed at ({r}, {c}) by {builder}")
+        }
+        EventKind::Birth { child_name, camp_id } => format!("birth of {child_name} (camp {camp_id})"),
+        EventKind::Marriage => "marriage".to_string(),
+        EventKind::Quarrel => "quarrel".to_string(),
+        EventKind::EraChanged { era } => format!("era changed to {era}"),
+        EventKind::StructureSpacingViolation { id_a, id_b, r, c } => {
+            format!("spacing violation between structures {id_a} and {id_b} at ({r}, {c})")
+        }
+    }
 }
