@@ -1,6 +1,7 @@
 # Rust / Cargo build artifacts
 /target/
 **/*.rs.bk
+Cargo.lock.bak
 
 # Logs
 *.log
@@ -13,7 +14,9 @@ Thumbs.db
 *~
 .vscode/
 .idea/
+*.iml
 
 # Local environment / secrets
 .env
-.env.local
+.env.*
+!.env.example
