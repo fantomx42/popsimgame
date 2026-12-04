@@ -180,61 +180,141 @@ impl WorldGrid {
             mean_slope: 0.0,
         };
 
+        // --- River path: main channel + one branch, meandering downstream ---
+        let mut river_center = COLS as f32 * 0.5 + (rng.f32() - 0.5) * 80.0;
+        let mut river_centers = vec![0.0f32; ROWS];
+        let mut river_half = vec![0.0f32; ROWS];
+        for r in 0..ROWS {
+            let step = (Self::value_noise(r as f32 * 0.045 + river_phase * 7.3, 3.7) - 0.5) * 16.0;
+            river_center = (river_center + step).clamp(COLS as f32 * 0.16, COLS as f32 * 0.84);
+            river_centers[r] = river_center;
+            river_half[r] = 4.5 + (r as f32 / ROWS as f32) * 6.5;
+        }
+        let branch_start = (ROWS as f32 * (0.35 + rng.f32() * 0.25)) as i32;
+        let branch_side = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
+        let mut branch_center = river_centers[branch_start as usize];
+        let mut branch_cells: Vec<(usize, f32, f32)> = Vec::new();
+        for r in branch_start..ROWS as i32 {
+            let drift = branch_side * (1.1 + Self::value_noise(r as f32 * 0.07, 4.4) * 2.4);
+            let meander = (Self::value_noise(r as f32 * 0.05 + river_phase * 3.1, 9.1) - 0.5) * 5.0;
+            branch_center = (branch_center + drift + meander)
+                .clamp(COLS as f32 * 0.05, COLS as f32 * 0.95);
+            branch_cells.push((r as usize, branch_center, 2.6 + (r - branch_start) as f32 * 0.022));
+        }
+
+        // Rasterize river + branch, then a multi-source BFS distance-to-river field
+        let mut river_cells = vec![false; TOTAL_CELLS];
+        for r in 0..ROWS {
+            let (center, half) = (river_centers[r], river_half[r]);
+            let c0 = (center - half).max(0.0) as i32;
+            let c1 = (center + half).min(COLS as f32 - 1.0) as i32;
+            for c in c0..c1 {
+                river_cells[r * COLS + c as usize] = true;
+            }
+        }
+        for &(r, center, half) in &branch_cells {
+            let c0 = (center - half).max(0.0) as i32;
+            let c1 = (center + half).min(COLS as f32 - 1.0) as i32;
+            for c in c0..c1 {
+                river_cells[r * COLS + c as usize] = true;
+            }
+        }
+        let mut river_dist = vec![i32::MAX; TOTAL_CELLS];
+        let mut bfs_queue = std::collections::VecDeque::new();
+        for (i, &is_river) in river_cells.iter().enumerate() {
+            if is_river {
+                river_dist[i] = 0;
+                bfs_queue.push_back(i);
+            }
+        }
+        while let Some(i) = bfs_queue.pop_front() {
+            let r = (i / COLS) as i32;
+            let c = (i % COLS) as i32;
+            let d = river_dist[i] + 1;
+            for (dr, dc) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let (nr, nc) = (r + dr, c + dc);
+                if nr < 0 || nr >= ROWS as i32 || nc < 0 || nc >= COLS as i32 {
+                    continue;
+                }
+                let ni = nr as usize * COLS + nc as usize;
+                if river_dist[ni] > d {
+                    river_dist[ni] = d;
+                    bfs_queue.push_back(ni);
+                }
+            }
+        }
+
         for r in 0..ROWS {
             let ny = (r as f32 / ROWS as f32) * 2.0 - 1.0;
-            let river_center_c = COLS as f32 * 0.5
-                + (r as f32 * 0.022 + river_phase).sin() * 95.0
-                + (r as f32 * 0.055).cos() * 32.0;
 
             for c in 0..COLS {
                 let idx = r * COLS + c;
                 let nx = (c as f32 / COLS as f32) * 2.0 - 1.0;
                 let edge_dist = (nx * 0.92).hypot(ny * 0.95);
 
-                let mut el =
-                    Self::fbm(c as f32 * 0.014 + 3.1, r as f32 * 0.014 + 7.4) * 1.15 - edge_dist * 0.42;
-                let dist_river = (c as f32 - river_center_c).abs();
-                if dist_river < 11.0 {
-                    el -= (1.0 - dist_river / 11.0) * 0.46;
-                }
+                // Large-scale continent + ridged-noise highlands (masked by continent height)
+                let continent = Self::fbm(c as f32 * 0.0045 + 11.3, r as f32 * 0.0045 + 5.2);
+                let ridged = Self::ridged_fbm(c as f32 * 0.0062 + 2.7, r as f32 * 0.0062 + 8.9);
+                let highland = ((continent - 0.45) / 0.30).clamp(0.0, 1.0);
+
+                let mut el = Self::fbm(c as f32 * 0.014 + 3.1, r as f32 * 0.014 + 7.4) * 0.90
+                    + continent * 0.18
+                    + ridged * 0.10 * highland
+                    - edge_dist * 0.28 + 0.12;
+
+                let dist_river = river_dist[idx] as f32;
+                let valley_width = river_half[r] + 9.0;
+                let carve = (1.0 - dist_river / valley_width).max(0.0);
+                el -= carve * 0.55;
                 el = el.clamp(0.02, 0.98);
                 grid.elevation[idx] = el;
 
                 let is_water = el < 0.22;
                 let near_water = dist_river < 24.0 || el < 0.30;
+                let alluvium = (1.0 - dist_river / 10.0).clamp(0.0, 1.0);
                 let moist = if is_water {
                     1.0
                 } else {
                     (0.32
                         + if near_water { 0.36 } else { 0.0 }
-                        + Self::fbm(c as f32 * 0.02, r as f32 * 0.02) * 0.35)
+                        + Self::fbm(c as f32 * 0.02, r as f32 * 0.02) * 0.35
+                        + alluvium * 0.18)
                         .clamp(0.08, 1.0)
                 };
                 grid.moisture[idx] = moist;
                 grid.fertility[idx] = if is_water {
                     0.0
                 } else {
-                    (moist * 0.72 + (1.0 - (el - 0.42).abs()) * 0.35).clamp(0.05, 1.0)
+                    let mut f = (moist * 0.72 + (1.0 - (el - 0.42).abs()) * 0.35).clamp(0.05, 1.0);
+                    if dist_river < 10.0 {
+                        f = f.max((0.90 - dist_river * 0.055).clamp(0.0, 1.0));
+                    }
+                    f
                 };
 
                 grid.temp_field[idx] = 18.0 - el * 11.0;
                 grid.effective_temp[idx] = grid.temp_field[idx] - 1.5;
 
+                // Low-frequency cluster field: resources appear in blobs, not uniform scatter
+                let cluster = Self::fbm(c as f32 * 0.026 + 13.7, r as f32 * 0.026 + 2.1);
+                let cluster_gate = ((cluster - 0.40) / 0.35).clamp(0.0, 1.0);
+
                 if is_water {
                     grid.freshwater[idx] = 1.0;
                 } else {
                     grid.timber[idx] = if (0.28..=0.68).contains(&el) && moist > 0.42 {
-                        (moist * 0.95).clamp(0.0, 1.0)
+                        (moist * 0.95 * cluster_gate).clamp(0.0, 1.0)
                     } else {
                         0.08
                     };
-                    grid.reed[idx] = if near_water && (0.22..=0.36).contains(&el) {
-                        (moist * 1.1).clamp(0.0, 1.0)
+                    let reed_gate = (0.22 + cluster_gate * 0.68).clamp(0.0, 1.0);
+                    grid.reed[idx] = if near_water && (0.22..=0.38).contains(&el) {
+                        (moist * 1.1 * reed_gate).clamp(0.0, 1.0)
                     } else {
                         0.05
                     };
                     grid.clay[idx] = if (0.22..=0.48).contains(&el) && moist > 0.48 {
-                        (0.4 + Self::hash2(c as f32, r as f32) * 0.5).clamp(0.0, 1.0)
+                        (0.4 + Self::hash2(c as f32, r as f32) * 0.5) * cluster_gate
                     } else {
                         0.12
                     };
@@ -294,6 +374,24 @@ impl WorldGrid {
         for _ in 0..4 {
             val += amp * Self::value_noise(x * freq, y * freq);
             freq *= 2.02;
+            amp *= 0.5;
+        }
+        val
+    }
+
+    #[inline]
+    fn ridged(x: f32, y: f32) -> f32 {
+        let n = Self::value_noise(x, y) * 2.0 - 1.0;
+        1.0 - n.abs()
+    }
+
+    fn ridged_fbm(x: f32, y: f32) -> f32 {
+        let mut val = 0.0;
+        let mut amp = 0.5;
+        let mut freq = 1.0;
+        for _ in 0..4 {
+            val += amp * Self::ridged(x * freq, y * freq);
+            freq *= 2.03;
             amp *= 0.5;
         }
         val
