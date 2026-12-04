@@ -394,6 +394,9 @@ impl Simulation {
         );
 
         self.evaluate_collapse();
+
+        // Stage 7: Ruins decay — collapsed-camp remnants fade over time.
+        self.grid.decay_ruins();
     }
 
     fn stage_movement_and_paths(&mut self) {

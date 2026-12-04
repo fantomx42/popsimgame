@@ -33,7 +33,7 @@ cargo run --release -p render
 ## Verifying it works
 
 ```bash
-cargo test --workspace                  # 12 tests across the workspace
+cargo test --workspace                  # 13 tests across the workspace
 cargo run --release -p tools            # 1-year run + spacing check
 ```
 

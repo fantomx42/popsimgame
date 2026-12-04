@@ -58,6 +58,25 @@ pub struct Structure {
     pub builder_name: String,
 }
 
+/// A physical remnant of a collapsed camp's structure. Ruins occupy their cell
+/// (blocking new construction) and decay over time; once fully decayed the cell
+/// is free again.
+#[derive(Clone, Debug)]
+pub struct Ruin {
+    pub id: u32,
+    pub kind: StructureKind,
+    pub r: i32,
+    pub c: i32,
+    pub camp_id: usize,
+    pub collapsed_day: u32,
+    pub collapsed_hour: u32,
+    /// 1.0 at collapse → 0.0 when fully decayed (removed).
+    pub integrity: f32,
+}
+
+/// Ruins fade over ~2 years (2 * 365 * 24 hours); after that they are removed.
+pub const RUIN_DECAY_HOURS: u32 = 2 * 365 * 24;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ResourceTotals {
     pub timber: u64,
@@ -141,6 +160,10 @@ pub struct WorldGrid {
     pub structure_grid: Vec<i32>,
     pub camp_structure_counts: Vec<usize>,
 
+    // Ruins left by collapsed camps (physical remnants)
+    pub ruins: Vec<Ruin>,
+    pub ruin_grid: Vec<i32>, // cell → ruin index, or -1
+
     pub wind_u: f32,
     pub wind_v: f32,
     pub mean_slope: f32,
@@ -175,6 +198,8 @@ impl WorldGrid {
             structures: Vec::with_capacity(camp_capacity * MAX_STRUCTURES_PER_CAMP),
             structure_grid: vec![-1; TOTAL_CELLS],
             camp_structure_counts: vec![0; camp_capacity],
+            ruins: Vec::with_capacity(camp_capacity * MAX_STRUCTURES_PER_CAMP),
+            ruin_grid: vec![-1; TOTAL_CELLS],
             wind_u: 1.4,
             wind_v: 0.6,
             mean_slope: 0.0,
@@ -521,6 +546,9 @@ impl WorldGrid {
                 if self.structure_grid[Self::idx(rr, cc)] != -1 {
                     return false;
                 }
+                if self.ruin_grid[Self::idx(rr, cc)] != -1 {
+                    return false;
+                }
             }
         }
         true
@@ -551,6 +579,80 @@ impl WorldGrid {
             *cnt += 1;
         }
         Some(id)
+    }
+
+    /// Convert every structure of the given camp into a ruin (physical remnant).
+    /// The camp's buildings are removed from `structures` and `structure_grid`;
+    /// each becomes a `Ruin` that occupies its cell and decays over time.
+    pub fn place_ruins_for_camp(&mut self, camp_id: usize, day: u32, hour: u32) {
+        let mut i = 0;
+        while i < self.structures.len() {
+            let st = self.structures[i].clone();
+            if st.camp_id == camp_id {
+                // free the structure cell
+                self.structure_grid[Self::idx(st.r, st.c)] = -1;
+                // free the ruin slot and push a new ruin
+                let ruin_id = self.ruins.len() as u32;
+                self.ruins.push(Ruin {
+                    id: ruin_id,
+                    kind: st.kind,
+                    r: st.r,
+                    c: st.c,
+                    camp_id: st.camp_id,
+                    collapsed_day: day,
+                    collapsed_hour: hour,
+                    integrity: 1.0,
+                });
+                self.ruin_grid[Self::idx(st.r, st.c)] = self.ruins.len() as i32 - 1;
+                // remove the structure and fix up indices of remaining structures
+                self.structures.remove(i);
+                // decrement the camp's structure count
+                if let Some(cnt) = self.camp_structure_counts.get_mut(camp_id) {
+                    *cnt = cnt.saturating_sub(1);
+                }
+                // rewrite structure_grid entries for the shifted ids
+                for (idx, st2) in self.structures.iter().enumerate() {
+                    self.structure_grid[Self::idx(st2.r, st2.c)] = idx as i32;
+                }
+                // do not advance i — the element that shifted into position i
+                // might be another collapsed-camp structure.
+                continue;
+            }
+            i += 1;
+        }
+    }
+
+    /// Fade all ruins by one hour's worth of decay. Removes fully-decayed ruins
+    /// and frees their cells.
+    pub fn decay_ruins(&mut self) {
+        if self.ruins.is_empty() {
+            return;
+        }
+        let mut i = 0;
+        while i < self.ruins.len() {
+            self.ruins[i].integrity -= 1.0 / RUIN_DECAY_HOURS as f32;
+            if self.ruins[i].integrity <= 0.0 {
+                let ruin = self.ruins.remove(i);
+                self.ruin_grid[Self::idx(ruin.r, ruin.c)] = -1;
+                // rewrite ruin_grid entries for the shifted indices
+                for (idx, r2) in self.ruins.iter().enumerate() {
+                    self.ruin_grid[Self::idx(r2.r, r2.c)] = idx as i32;
+                }
+                // do not advance — the element that shifted into position i is new.
+                continue;
+            }
+            i += 1;
+        }
+    }
+
+    /// Number of currently-standing ruins.
+    pub fn ruins_count(&self) -> usize {
+        self.ruins.len()
+    }
+
+    /// True if the ruin at the given cell exists (and blocks construction).
+    pub fn has_ruin_at(&self, r: i32, c: i32) -> bool {
+        self.ruin_grid[Self::idx(r, c)] != -1
     }
 
     pub fn totals(&self) -> ResourceTotals {

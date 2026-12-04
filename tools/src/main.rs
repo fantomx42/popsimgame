@@ -124,6 +124,7 @@ fn main() {
         violations,
         timeline,
         world_history: sim.world_history.clone(),
+        ruins: sim.grid.ruins.clone(),
     };
 
     let output = if args.json { to_json(&report) } else { to_human(&report) };

@@ -394,6 +394,21 @@ impl CultureAndPolitics {
         }
     }
 
+    /// Record a folklore trace of a collapsed camp: a story about the fall.
+    /// Returns the new title (or None if the story list is full / already present).
+    pub fn record_collapse_lore(&mut self, camp_label: &str, cause_label: &str) -> Option<String> {
+        if self.stories.len() >= 18 {
+            return None;
+        }
+        let title = format!("Lay of the Fallen {camp_label} ({cause_label})");
+        if !self.stories.contains(&title) {
+            self.stories.push(title.clone());
+            Some(title)
+        } else {
+            None
+        }
+    }
+
     pub fn evaluate_era(&mut self, disc: &DiscoveryState, pop_count: usize, stone_roads: usize) {
         let unlocked_count = disc.discovered_recipe_count() + disc.discovered_blueprint_count();
         if unlocked_count >= 4 {

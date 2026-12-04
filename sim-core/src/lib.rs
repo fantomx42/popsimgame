@@ -4,8 +4,8 @@ pub mod social;
 pub mod collapse;
 
 pub use grid::{
-    FastRng, ResourceTotals, RoadLevel, Structure, StructureKind, WorldGrid, COLS,
-    MAX_STRUCTURES_PER_CAMP, MIN_STRUCTURE_SPACING, ROWS, TOTAL_CELLS,
+    FastRng, ResourceTotals, RoadLevel, Ruin, Structure, StructureKind, WorldGrid, COLS,
+    MAX_STRUCTURES_PER_CAMP, MIN_STRUCTURE_SPACING, ROWS, RUIN_DECAY_HOURS, TOTAL_CELLS,
 };
 pub use sim::{
     ActionKind, ClanFaction, FaunaKind, FoundingCamp, Gear, HumanPopulation, Inventory,

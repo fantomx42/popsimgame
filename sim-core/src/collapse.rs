@@ -131,6 +131,11 @@ impl Simulation {
             camp_id,
             cause,
         });
+        // Physical remnant: convert the camp's structures into decaying ruins.
+        self.grid.place_ruins_for_camp(camp_id, self.day, self.hour);
+        // Folklore: record a story about the fall.
+        let camp_label = self.camps[camp_id].faction.name.to_string();
+        self.culture.record_collapse_lore(&camp_label, cause.label());
     }
 }
 

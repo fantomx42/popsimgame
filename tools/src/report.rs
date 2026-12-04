@@ -1,7 +1,7 @@
 //! Reporting for the tools crate: per-hour snapshots, timeline events, spacing
 //! violations, and JSON/human report emission.
 
-use sim_core::{Simulation, WorldHistoryEntry};
+use sim_core::{Ruin, Simulation, WorldHistoryEntry};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEvent {
@@ -247,6 +247,7 @@ pub struct RunReport {
     pub violations: Vec<SpacingViolation>,
     pub timeline: Vec<TimelineEvent>,
     pub world_history: Vec<WorldHistoryEntry>,
+    pub ruins: Vec<Ruin>,
 }
 
 /// Escape a string for embedding inside a JSON string literal.
@@ -343,6 +344,16 @@ pub fn to_json(report: &RunReport) -> String {
             e.day, e.hour, e.camp_id, e.cause.kind()
         ));
     }
+    s.push_str("],");
+
+    s.push_str("\"ruins\":[");
+    for (i, r) in report.ruins.iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push_str(&format!(
+            "{{\"id\":{},\"kind\":\"{}\",\"r\":{},\"c\":{},\"camp_id\":{},\"collapsed_day\":{},\"integrity\":{:.2}}}",
+            r.id, r.kind.label(), r.r, r.c, r.camp_id, r.collapsed_day, r.integrity
+        ));
+    }
     s.push_str("]");
 
     s.push_str("}");
@@ -387,6 +398,18 @@ pub fn to_human(report: &RunReport) -> String {
             s.push_str(&format!(
                 "  day {}, hour {} — Camp {} collapsed: {}\n",
                 e.day, e.hour, e.camp_id, e.cause.label()
+            ));
+        }
+    }
+
+    s.push_str(&format!("\nRuins ({} remaining):\n", report.ruins.len()));
+    if report.ruins.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for r in &report.ruins {
+            s.push_str(&format!(
+                "  Camp {} — {} at ({}, {}), collapsed day {}, integrity {:.0}%\n",
+                r.camp_id, r.kind.label(), r.r, r.c, r.collapsed_day, r.integrity * 100.0
             ));
         }
     }
@@ -448,6 +471,17 @@ mod report_tests {
                     cause: sim_core::CollapseCause::Starvation,
                 },
             ],
+            ruins: vec![
+                sim_core::Ruin {
+                    id: 0,
+                    kind: sim_core::StructureKind::Hearth,
+                    r: 100, c: 200,
+                    camp_id: 1,
+                    collapsed_day: 3,
+                    collapsed_hour: 12,
+                    integrity: 0.8,
+                },
+            ],
         }
     }
 
@@ -467,6 +501,8 @@ mod report_tests {
         assert!(json.contains("\"violations\""));
         assert!(json.contains("\"timeline\""));
         assert!(json.contains("\"world_history\""));
+        assert!(json.contains("\"ruins\""));
+        assert!(json.contains("\"integrity\":0.80"));
         assert!(json.contains("\"cause\":\"starvation\""));
         assert!(json.contains("\"id_a\":3"));
         assert!(json.contains("structure_placed"));
@@ -483,5 +519,7 @@ mod report_tests {
         assert!(human.contains("River"));
         assert!(human.contains("Timeline (2 events)"));
         assert!(human.contains("World history (1 entries)"));
+        assert!(human.contains("Ruins (1 remaining)"));
+        assert!(human.contains("integrity 80%"));
     }
 }
