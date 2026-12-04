@@ -403,7 +403,13 @@ impl Simulation {
         let has_stone = self.discovery.has_resource(ResourceKind::Stone);
         for i in 0..self.humans.len() {
             let speed_mult = self.grid.road_speed_multiplier(self.humans.r[i], self.humans.c[i]);
-            let steps = if speed_mult > 1.3 && self.rng.f32() < 0.45 { 2 } else { 1 };
+            let warmth = self.humans.warmth[i];
+            let hydration = self.humans.hydration[i];
+            let kcal = self.humans.kcal[i];
+            let mut steps = if speed_mult > 1.3 && self.rng.f32() < 0.45 { 2 } else { 1 };
+            if warmth < 40.0 || hydration < 45.0 || kcal < 1000.0 {
+                steps = steps.min(1);
+            }
 
             for _ in 0..steps {
                 let dr = (self.humans.target_r[i] - self.humans.r[i]).signum();
@@ -433,8 +439,9 @@ impl Simulation {
             let slope_cost = 1.0 + self.grid.slope_deg[idx] * 0.035;
 
             self.humans.kcal[i] = (self.humans.kcal[i] - 18.0 * slope_cost).clamp(300.0, 2400.0);
+            let pottery_mult = if self.humans.gear[i].pottery { 0.7 } else { 1.0 };
             self.humans.hydration[i] =
-                (self.humans.hydration[i] - 2.4 * slope_cost).clamp(0.0, 100.0);
+                (self.humans.hydration[i] - 2.4 * slope_cost * pottery_mult).clamp(0.0, 100.0);
 
             let eff_temp = self.grid.effective_temp[idx];
             let cloak_bonus = if self.humans.gear[i].cloak { 6.5 } else { 0.0 };
@@ -471,6 +478,25 @@ impl Simulation {
                 let idx = WorldGrid::idx(r, c);
                 self.attempt_discovery(i, idx);
 
+                // Warmth/hydration/kcal gate work rate; metal adds +10%.
+                let warmth = self.humans.warmth[i];
+                let hydration = self.humans.hydration[i];
+                let kcal = self.humans.kcal[i];
+                let mut work_factor = 1.0_f32;
+                if warmth < 40.0 {
+                    work_factor *= 0.5;
+                }
+                if hydration < 45.0 {
+                    work_factor *= 0.7;
+                }
+                if kcal < 1000.0 {
+                    work_factor *= 0.5;
+                }
+                if self.humans.gear[i].metal {
+                    work_factor = (work_factor * 1.1).min(1.0);
+                }
+
+                if self.rng.f32() < work_factor {
                 if self.humans.action[i] == ActionKind::BuildingVillage {
                     let bps = self.discovery.available_blueprints();
                     let chosen = if bps.is_empty() {
@@ -496,20 +522,39 @@ impl Simulation {
                 } else {
                     // Harvest local resources & craft gear
                     let inv = &mut self.humans.inv[i];
+                    let mut gathered_timber = false;
+                    let mut gathered_reed = false;
+                    let mut gathered_clay = false;
                     if self.grid.timber[idx] > 0.25 {
                         inv.timber = (inv.timber + 1).min(5);
                         inv.food = (inv.food + 1).min(5);
+                        gathered_timber = true;
                     }
                     if self.discovery.has_resource(ResourceKind::Reed) && self.grid.reed[idx] > 0.22 {
                         inv.reed = (inv.reed + 1).min(5);
+                        gathered_reed = true;
                     }
                     if self.discovery.has_resource(ResourceKind::Clay) && self.grid.clay[idx] > 0.22 {
                         inv.clay = (inv.clay + 1).min(5);
+                        gathered_clay = true;
                     }
                     if self.discovery.has_resource(ResourceKind::Stone)
                         && self.grid.stone[idx] > 0.22
                     {
                         inv.stone = (inv.stone + 1).min(5);
+                    }
+
+                    // Tool gear: +1 to each resource gathered this tick.
+                    if self.humans.gear[i].tool {
+                        if gathered_timber {
+                            inv.timber = (inv.timber + 1).min(5);
+                        }
+                        if gathered_reed {
+                            inv.reed = (inv.reed + 1).min(5);
+                        }
+                        if gathered_clay {
+                            inv.clay = (inv.clay + 1).min(5);
+                        }
                     }
 
                     let gear = &mut self.humans.gear[i];
@@ -541,6 +586,7 @@ impl Simulation {
                         inv.stone -= 2;
                         gear.metal = true;
                     }
+                }
                 }
             }
 
@@ -794,6 +840,8 @@ impl Simulation {
                 && !is_kin
                 && self.humans.age_years[a] >= 18
                 && self.humans.age_years[b] >= 18
+                && self.humans.warmth[a] >= 40.0
+                && self.humans.warmth[b] >= 40.0
                 && trust_ab >= 76.0
                 && trust_ba >= 76.0
             {
@@ -825,6 +873,8 @@ impl Simulation {
                 && (18..=46).contains(&self.humans.age_years[a])
                 && self.humans.kcal[a] > 1100.0
                 && self.humans.kcal[b] > 1100.0
+                && self.humans.warmth[a] >= 40.0
+                && self.humans.warmth[b] >= 40.0
                 && (self.humans.len() + pending_births.len()) < 84
                 && self.rng.f32() < 0.06
             {
@@ -956,5 +1006,166 @@ impl Simulation {
             }
         }
         self.culture.adjust_camp_relation(0, 1, 0.0);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Place human idx on a stone road cell, set its target 2 cells away in a
+    /// passable direction, reset rng to a fixed seed (f32() = 0.3898 < 0.45),
+    /// run the movement stage, and return (distance_moved_warm, distance_moved_cold).
+    fn movement_pair(
+        warm_warmth: f32,
+        warm_hydration: f32,
+        warm_kcal: f32,
+        cold_warmth: f32,
+        cold_hydration: f32,
+        cold_kcal: f32,
+    ) -> (i32, i32) {
+        let mut warm = Simulation::new(11);
+        let mut cold = Simulation::new(11);
+        let idx = warm.humans.len() - 1;
+        let r = warm.humans.r[idx];
+        let c = warm.humans.c[idx];
+        let target = find_passable_2away(&warm, r, c)
+            .expect("no passable cell 2 away");
+        for sim in [&mut warm, &mut cold] {
+            sim.grid.road_level[WorldGrid::idx(r as i32, c as i32)] = crate::grid::RoadLevel::StoneRoad;
+            sim.humans.target_r[idx] = target.0;
+            sim.humans.target_c[idx] = target.1;
+            sim.rng = FastRng::new(7);
+        }
+        warm.humans.warmth[idx] = warm_warmth;
+        warm.humans.hydration[idx] = warm_hydration;
+        warm.humans.kcal[idx] = warm_kcal;
+        cold.humans.warmth[idx] = cold_warmth;
+        cold.humans.hydration[idx] = cold_hydration;
+        cold.humans.kcal[idx] = cold_kcal;
+        let (wr0, wc0) = (warm.humans.r[idx], warm.humans.c[idx]);
+        let (cr0, cc0) = (cold.humans.r[idx], cold.humans.c[idx]);
+        warm.stage_movement_and_paths();
+        cold.stage_movement_and_paths();
+        let warm_dist = (warm.humans.r[idx] - wr0).abs() + (warm.humans.c[idx] - wc0).abs();
+        let cold_dist = (cold.humans.r[idx] - cr0).abs() + (cold.humans.c[idx] - cc0).abs();
+        (warm_dist, cold_dist)
+    }
+
+    fn find_passable_2away(sim: &Simulation, r: i32, c: i32) -> Option<(i32, i32)> {
+        for (dr, dc) in [
+            (0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1),
+        ] {
+            let r1 = r + dr;
+            let c1 = c + dc;
+            let r2 = r + 2 * dr;
+            let c2 = c + 2 * dc;
+            if sim.grid.is_passable(r1, c1) && sim.grid.is_passable(r2, c2) {
+                return Some((r2, c2));
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn cold_human_moves_slower() {
+        let (warm_dist, cold_dist) = movement_pair(90.0, 80.0, 1700.0, 15.0, 80.0, 1700.0);
+        assert!(
+            cold_dist < warm_dist,
+            "cold human ({cold_dist}) should move slower than warm human ({warm_dist})"
+        );
+    }
+
+    #[test]
+    fn starved_human_moves_slower() {
+        let (warm_dist, starved_dist) = movement_pair(90.0, 80.0, 1700.0, 90.0, 80.0, 400.0);
+        assert!(
+            starved_dist < warm_dist,
+            "starved human ({starved_dist}) should move slower than full human ({warm_dist})"
+        );
+    }
+
+    #[test]
+    fn thirsty_human_moves_slower() {
+        let (warm_dist, thirsty_dist) = movement_pair(90.0, 80.0, 1700.0, 90.0, 15.0, 1700.0);
+        assert!(
+            thirsty_dist < warm_dist,
+            "thirsty human ({thirsty_dist}) should move slower than hydrated human ({warm_dist})"
+        );
+    }
+
+    #[test]
+    fn cloak_human_stays_warmer_in_cold() {
+        let mut cloaked = Simulation::new(5);
+        let mut bare = Simulation::new(5);
+        cloaked.humans.gear[0].cloak = true;
+        cloaked.humans.warmth[0] = 50.0;
+        bare.humans.warmth[0] = 50.0;
+        let idx = WorldGrid::idx(cloaked.humans.r[0] as i32, cloaked.humans.c[0] as i32);
+        cloaked.grid.effective_temp[idx] = 8.0;
+        bare.grid.effective_temp[idx] = 8.0;
+        cloaked.stage_physiology();
+        bare.stage_physiology();
+        assert!(
+            cloaked.humans.warmth[0] > bare.humans.warmth[0],
+            "cloaked human ({}) should stay warmer than bare human ({})",
+            cloaked.humans.warmth[0],
+            bare.humans.warmth[0]
+        );
+    }
+
+    #[test]
+    fn pottery_human_drains_hydration_slower() {
+        let mut pot = Simulation::new(5);
+        let mut nopot = Simulation::new(5);
+        pot.humans.gear[0].pottery = true;
+        pot.humans.hydration[0] = 60.0;
+        nopot.humans.hydration[0] = 60.0;
+        pot.stage_physiology();
+        nopot.stage_physiology();
+        assert!(
+            pot.humans.hydration[0] > nopot.humans.hydration[0],
+            "pottery human ({}) should drain hydration slower than non-pottery ({})",
+            pot.humans.hydration[0],
+            nopot.humans.hydration[0]
+        );
+    }
+
+    #[test]
+    fn gear_tool_increases_harvest() {
+        let mut with = Simulation::new(3);
+        let mut without = Simulation::new(3);
+        let mut target = None;
+        for r in 0..ROWS {
+            for c in 0..COLS {
+                if with.grid.timber[WorldGrid::idx(r as i32, c as i32)] > 0.25 {
+                    target = Some((r as i32, c as i32));
+                    break;
+                }
+            }
+            if target.is_some() {
+                break;
+            }
+        }
+        let (tr, tc) = target.expect("no timber-rich cell found");
+        for s in [&mut with, &mut without] {
+            s.humans.r[0] = tr;
+            s.humans.c[0] = tc;
+            s.humans.target_r[0] = tr;
+            s.humans.target_c[0] = tc;
+            s.humans.action[0] = ActionKind::Gathering;
+            s.humans.inv[0].timber = 0;
+            s.humans.inv[0].reed = 0;
+            s.humans.inv[0].clay = 0;
+            s.humans.inv[0].food = 0;
+        }
+        with.humans.gear[0].tool = true;
+        with.stage_work_and_construction();
+        without.stage_work_and_construction();
+        assert!(
+            with.humans.inv[0].timber > without.humans.inv[0].timber,
+            "tool human ({}) should harvest more timber than non-tool human ({})",
+            with.humans.inv[0].timber,
+            without.humans.inv[0].timber
+        );
     }
 }

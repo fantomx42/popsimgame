@@ -518,8 +518,11 @@ impl VulkanApp {
                         let cloaks = self.sim.humans.gear.iter().filter(|g| g.cloak).count();
                         let pottery = self.sim.humans.gear.iter().filter(|g| g.pottery).count();
                         let metal = self.sim.humans.gear.iter().filter(|g| g.metal).count();
+                        let warmth_sum: f32 = self.sim.humans.warmth.iter().sum();
+                        let avg_warmth = if self.sim.humans.len() > 0 { warmth_sum / self.sim.humans.len() as f32 } else { 0.0 };
+                        let low_warmth = self.sim.humans.warmth.iter().filter(|&&w| w < 40.0).count();
                         ui.label(format!(
-                            "Crafted Tools: {tools} | Woven Cloaks: {cloaks} | Fired Pottery: {pottery} | Smelted Metal: {metal}"
+                            "Crafted Tools: {tools} | Woven Cloaks: {cloaks} | Fired Pottery: {pottery} | Smelted Metal: {metal} | Avg Warmth {avg_warmth:.0}% | Low Warmth (<40): {low_warmth}"
                         ));
                         ui.horizontal_wrapped(|ui| {
                             for r in RecipeKind::ALL {
@@ -569,7 +572,7 @@ impl VulkanApp {
                                 self.sim.humans.action[idx].label()
                             ));
                             ui.label(format!(
-                                "Rep {}% · Faith: {} · Piety {}% · Top Trait: {} ({:+}) · IQ g={} (V:{} P:{} W:{} S:{}) · Kcal {:.0} · Hydro {:.0}%",
+                                "Rep {}% · Faith: {} · Piety {}% · Top Trait: {} ({:+}) · IQ g={} (V:{} P:{} W:{} S:{}) · Kcal {:.0} · Hydro {:.0}% · Warmth {:.0}%",
                                 self.sim.humans.reputation[idx],
                                 self.sim.humans.faith[idx].label(),
                                 self.sim.humans.piety[idx],
@@ -577,7 +580,8 @@ impl VulkanApp {
                                 trait_val,
                                 iq.g, iq.v, iq.p, iq.w, iq.s,
                                 self.sim.humans.kcal[idx],
-                                self.sim.humans.hydration[idx]
+                                self.sim.humans.hydration[idx],
+                                self.sim.humans.warmth[idx]
                             ));
                         }
                         ui.horizontal_wrapped(|ui| {
