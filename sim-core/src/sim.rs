@@ -4,6 +4,7 @@ use crate::social::{
     MoralProfile, RecipeKind, ResourceKind, SocialBond,
 };
 use std::collections::HashMap;
+use crate::collapse::{CollapseCause, WorldHistoryEntry};
 
 #[derive(Clone, Copy, Debug)]
 pub struct ClanFaction {
@@ -249,6 +250,10 @@ pub struct Simulation {
     pub fauna: WildFauna,
     pub discovery: DiscoveryState,
     pub culture: CultureAndPolitics,
+    pub world_history: Vec<WorldHistoryEntry>,
+    pub camp_collapse: Vec<Option<CollapseCause>>,
+    pub starvation_hours: Vec<u32>,
+    pub depletion_hours: Vec<u32>,
 }
 
 impl Simulation {
@@ -337,11 +342,15 @@ impl Simulation {
             hour: 6,
             rng,
             grid,
-            camps,
+            camps: camps.clone(),
             humans,
             fauna,
             discovery: DiscoveryState::default(),
             culture,
+            world_history: Vec::new(),
+            camp_collapse: vec![None; camp_count],
+            starvation_hours: vec![0; camp_count],
+            depletion_hours: vec![0; camp_count],
         };
         sim.evaluate_leadership_and_faith();
         sim
@@ -383,6 +392,8 @@ impl Simulation {
             self.humans.len(),
             self.grid.stone_road_count,
         );
+
+        self.evaluate_collapse();
     }
 
     fn stage_movement_and_paths(&mut self) {
@@ -443,6 +454,11 @@ impl Simulation {
 
     fn stage_work_and_construction(&mut self) {
         for i in 0..self.humans.len() {
+            let camp_id = self.humans.camp_id[i];
+            // Collapsed camps are inert: skip discovery, building & harvest.
+            if self.camp_collapse[camp_id].is_some() {
+                continue;
+            }
             let r = self.humans.r[i];
             let c = self.humans.c[i];
             let arrived = (r - self.humans.target_r[i]).abs() <= 1
@@ -572,6 +588,12 @@ impl Simulation {
 
     fn choose_next_action(&mut self, i: usize) {
         let camp_id = self.humans.camp_id[i];
+        // Collapsed camps are inert: no movement, no harvest.
+        if self.camp_collapse[camp_id].is_some() {
+            self.humans.target_r[i] = self.humans.r[i];
+            self.humans.target_c[i] = self.humans.c[i];
+            return;
+        }
         let camp = &self.camps[camp_id];
         let (camp_r, camp_c) = (camp.r, camp.c);
 

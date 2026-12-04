@@ -1,6 +1,7 @@
 pub mod grid;
 pub mod sim;
 pub mod social;
+pub mod collapse;
 
 pub use grid::{
     FastRng, ResourceTotals, RoadLevel, Structure, StructureKind, WorldGrid, COLS,
@@ -13,4 +14,8 @@ pub use sim::{
 pub use social::{
     CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, HistoricalEra,
     MoralAxis, MoralProfile, RecipeKind, ResourceKind, SocialBond, MILESTONES,
+};
+pub use collapse::{
+    CollapseCause, WorldHistoryEntry, STARVATION_KCAL_THRESHOLD, STARVATION_LIMIT_HOURS,
+    RESOURCE_DEPLETION_RADIUS, DEPLETION_LIMIT_HOURS,
 };

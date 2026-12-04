@@ -1,7 +1,7 @@
 //! Reporting for the tools crate: per-hour snapshots, timeline events, spacing
 //! violations, and JSON/human report emission.
 
-use sim_core::Simulation;
+use sim_core::{Simulation, WorldHistoryEntry};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEvent {
@@ -246,6 +246,7 @@ pub struct RunReport {
     pub mean_diplomacy: u8,
     pub violations: Vec<SpacingViolation>,
     pub timeline: Vec<TimelineEvent>,
+    pub world_history: Vec<WorldHistoryEntry>,
 }
 
 /// Escape a string for embedding inside a JSON string literal.
@@ -332,6 +333,16 @@ pub fn to_json(report: &RunReport) -> String {
             e.day, e.hour, json_event_kind(&e.kind), json_escape(&json_detail(&e.kind))
         ));
     }
+    s.push_str("],");
+
+    s.push_str("\"world_history\":[");
+    for (i, e) in report.world_history.iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push_str(&format!(
+            "{{\"day\":{},\"hour\":{},\"camp_id\":{},\"cause\":\"{}\"}}",
+            e.day, e.hour, e.camp_id, e.cause.kind()
+        ));
+    }
     s.push_str("]");
 
     s.push_str("}");
@@ -364,6 +375,18 @@ pub fn to_human(report: &RunReport) -> String {
             s.push_str(&format!(
                 "  day {}, hour {} — structures {} and {} at ({}, {})\n",
                 v.day, v.hour, v.id_a, v.id_b, v.r, v.c
+            ));
+        }
+    }
+
+    s.push_str(&format!("\nWorld history ({} entries):\n", report.world_history.len()));
+    if report.world_history.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for e in &report.world_history {
+            s.push_str(&format!(
+                "  day {}, hour {} — Camp {} collapsed: {}\n",
+                e.day, e.hour, e.camp_id, e.cause.label()
             ));
         }
     }
@@ -419,6 +442,12 @@ mod report_tests {
                 },
                 TimelineEvent { day: 2, hour: 11, kind: EventKind::Marriage },
             ],
+            world_history: vec![
+                WorldHistoryEntry {
+                    day: 3, hour: 12, camp_id: 1,
+                    cause: sim_core::CollapseCause::Starvation,
+                },
+            ],
         }
     }
 
@@ -437,6 +466,8 @@ mod report_tests {
         assert!(json.ends_with('}'));
         assert!(json.contains("\"violations\""));
         assert!(json.contains("\"timeline\""));
+        assert!(json.contains("\"world_history\""));
+        assert!(json.contains("\"cause\":\"starvation\""));
         assert!(json.contains("\"id_a\":3"));
         assert!(json.contains("structure_placed"));
         // plain ASCII builder name must not be \u-escaped
@@ -451,5 +482,6 @@ mod report_tests {
         assert!(human.contains("(100, 200)"));
         assert!(human.contains("River"));
         assert!(human.contains("Timeline (2 events)"));
+        assert!(human.contains("World history (1 entries)"));
     }
 }

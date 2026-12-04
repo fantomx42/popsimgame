@@ -123,6 +123,7 @@ fn main() {
         mean_diplomacy: sim.culture.mean_diplomacy,
         violations,
         timeline,
+        world_history: sim.world_history.clone(),
     };
 
     let output = if args.json { to_json(&report) } else { to_human(&report) };
