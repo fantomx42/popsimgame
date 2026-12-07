@@ -114,7 +114,8 @@ impl Default for DiscoveryState {
         Self {
             resources_mask: (1 << ResourceKind::Timber as u8) | (1 << ResourceKind::Water as u8),
             recipes_mask: 1 << RecipeKind::FlintBlade as u8,
-            blueprints_mask: (1 << StructureKind::Hearth as u8) | (1 << StructureKind::Shelter as u8),
+            blueprints_mask: (1 << StructureKind::Hearth as u8)
+                | (1 << StructureKind::Shelter as u8),
         }
     }
 }
@@ -177,7 +178,9 @@ impl CognitiveProfile {
     pub fn generate(rng: &mut FastRng, parents: Option<(Self, Self)>) -> Self {
         let mut sample = |a: Option<i16>, b: Option<i16>| -> i16 {
             let raw = match (a, b) {
-                (Some(pa), Some(pb)) => ((pa + pb) as f32 * 0.5 + (rng.f32() - 0.5) * 14.0).round() as i16,
+                (Some(pa), Some(pb)) => {
+                    ((pa + pb) as f32 * 0.5 + (rng.f32() - 0.5) * 14.0).round() as i16
+                }
                 _ => (100.0 + (rng.f32() - 0.5) * 28.0).round() as i16,
             };
             raw.clamp(75, 138)
@@ -358,14 +361,21 @@ impl Default for CultureAndPolitics {
 impl CultureAndPolitics {
     #[inline]
     fn camp_pair(a: usize, b: usize) -> (usize, usize) {
-        if a < b { (a, b) } else { (b, a) }
+        if a < b {
+            (a, b)
+        } else {
+            (b, a)
+        }
     }
 
     pub fn camp_relation(&mut self, a: usize, b: usize) -> f32 {
         if a == b {
             return 95.0;
         }
-        *self.camp_diplomacy.entry(Self::camp_pair(a, b)).or_insert(68.0)
+        *self
+            .camp_diplomacy
+            .entry(Self::camp_pair(a, b))
+            .or_insert(68.0)
     }
 
     pub fn adjust_camp_relation(&mut self, a: usize, b: usize, delta: f32) {
@@ -374,7 +384,8 @@ impl CultureAndPolitics {
         }
         let key = Self::camp_pair(a, b);
         let cur = *self.camp_diplomacy.entry(key).or_insert(68.0);
-        self.camp_diplomacy.insert(key, (cur + delta).clamp(5.0, 100.0));
+        self.camp_diplomacy
+            .insert(key, (cur + delta).clamp(5.0, 100.0));
         if !self.camp_diplomacy.is_empty() {
             let sum: f32 = self.camp_diplomacy.values().sum();
             self.mean_diplomacy = (sum / self.camp_diplomacy.len() as f32).round() as u8;

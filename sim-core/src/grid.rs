@@ -222,9 +222,13 @@ impl WorldGrid {
         for r in branch_start..ROWS as i32 {
             let drift = branch_side * (1.1 + Self::value_noise(r as f32 * 0.07, 4.4) * 2.4);
             let meander = (Self::value_noise(r as f32 * 0.05 + river_phase * 3.1, 9.1) - 0.5) * 5.0;
-            branch_center = (branch_center + drift + meander)
-                .clamp(COLS as f32 * 0.05, COLS as f32 * 0.95);
-            branch_cells.push((r as usize, branch_center, 2.6 + (r - branch_start) as f32 * 0.022));
+            branch_center =
+                (branch_center + drift + meander).clamp(COLS as f32 * 0.05, COLS as f32 * 0.95);
+            branch_cells.push((
+                r as usize,
+                branch_center,
+                2.6 + (r - branch_start) as f32 * 0.022,
+            ));
         }
 
         // Rasterize river + branch, then a multi-source BFS distance-to-river field
@@ -285,7 +289,8 @@ impl WorldGrid {
                 let mut el = Self::fbm(c as f32 * 0.014 + 3.1, r as f32 * 0.014 + 7.4) * 0.90
                     + continent * 0.18
                     + ridged * 0.10 * highland
-                    - edge_dist * 0.28 + 0.12;
+                    - edge_dist * 0.28
+                    + 0.12;
 
                 let dist_river = river_dist[idx] as f32;
                 let valley_width = river_half[r] + 9.0;
@@ -530,7 +535,11 @@ impl WorldGrid {
         if !self.is_passable(r, c) {
             return false;
         }
-        if self.camp_structure_counts.get(camp_id).copied().unwrap_or(usize::MAX)
+        if self
+            .camp_structure_counts
+            .get(camp_id)
+            .copied()
+            .unwrap_or(usize::MAX)
             >= MAX_STRUCTURES_PER_CAMP
         {
             return false;

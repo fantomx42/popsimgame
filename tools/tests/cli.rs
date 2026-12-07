@@ -49,12 +49,12 @@ fn out_flag_writes_report_file() {
     let mut tmp = std::env::temp_dir();
     tmp.push("tools_report_out_test.txt");
     let _ = std::fs::remove_file(&tmp);
-    let out = tools_bin()
-        .args(["--out"])
-        .arg(&tmp)
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "--out run failed: {}", String::from_utf8_lossy(&out.stderr));
+    let out = tools_bin().args(["--out"]).arg(&tmp).output().unwrap();
+    assert!(
+        out.status.success(),
+        "--out run failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(tmp.exists());
     let contents = std::fs::read_to_string(&tmp).unwrap();
     assert!(contents.contains("Simulated") || contents.contains("seed"));

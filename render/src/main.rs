@@ -3,7 +3,7 @@ use egui::{Color32, Pos2, Rect, RichText, Stroke, Vec2};
 use egui_ash_renderer::{DynamicRendering, Options, Renderer as EguiRenderer};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use sim_core::{
-    FaunaKind, FaithTradition, MoralAxis, RecipeKind, ResourceKind, RoadLevel, Simulation,
+    FaithTradition, FaunaKind, MoralAxis, RecipeKind, ResourceKind, RoadLevel, Simulation,
     StructureKind, COLS, MILESTONES, ROWS,
 };
 use std::ffi::CStr;
@@ -112,8 +112,9 @@ impl VkState {
             .application_name(c"SimPopGame")
             .api_version(vk::API_VERSION_1_3);
 
-        let mut ext_names =
-            ash_window::enumerate_required_extensions(display_handle).unwrap().to_vec();
+        let mut ext_names = ash_window::enumerate_required_extensions(display_handle)
+            .unwrap()
+            .to_vec();
         ext_names.push(vk::KHR_GET_PHYSICAL_DEVICE_PROPERTIES2_NAME.as_ptr());
 
         let create_info = vk::InstanceCreateInfo::default()
@@ -289,7 +290,8 @@ impl VkState {
         for view in self.swapchain_views.drain(..) {
             self.device.destroy_image_view(view, None);
         }
-        self.swapchain_loader.destroy_swapchain(self.swapchain, None);
+        self.swapchain_loader
+            .destroy_swapchain(self.swapchain, None);
 
         let caps = self
             .surface_loader
@@ -311,8 +313,14 @@ impl VkState {
             .present_mode(vk::PresentModeKHR::FIFO)
             .clipped(true);
 
-        self.swapchain = self.swapchain_loader.create_swapchain(&sc_info, None).unwrap();
-        self.swapchain_images = self.swapchain_loader.get_swapchain_images(self.swapchain).unwrap();
+        self.swapchain = self
+            .swapchain_loader
+            .create_swapchain(&sc_info, None)
+            .unwrap();
+        self.swapchain_images = self
+            .swapchain_loader
+            .get_swapchain_images(self.swapchain)
+            .unwrap();
         self.swapchain_views = self
             .swapchain_images
             .iter()
@@ -612,18 +620,23 @@ impl VulkanApp {
 
             painter.rect_filled(rect, 0.0, Color32::from_rgb(4, 7, 14));
 
-            let base_scale = (rect.width() / COLS as f32).min(rect.height() / ROWS as f32) * self.zoom;
+            let base_scale =
+                (rect.width() / COLS as f32).min(rect.height() / ROWS as f32) * self.zoom;
 
             // Pan & Tap Selection
             if response.dragged() {
                 let delta = response.drag_delta();
-                self.cam_center_c = (self.cam_center_c - delta.x / base_scale).clamp(0.0, COLS as f32 - 1.0);
-                self.cam_center_r = (self.cam_center_r - delta.y / base_scale).clamp(0.0, ROWS as f32 - 1.0);
+                self.cam_center_c =
+                    (self.cam_center_c - delta.x / base_scale).clamp(0.0, COLS as f32 - 1.0);
+                self.cam_center_r =
+                    (self.cam_center_r - delta.y / base_scale).clamp(0.0, ROWS as f32 - 1.0);
             }
             if response.clicked() {
                 if let Some(pos) = response.interact_pointer_pos() {
-                    let tap_c = (self.cam_center_c + (pos.x - rect.center().x) / base_scale).round() as i32;
-                    let tap_r = (self.cam_center_r + (pos.y - rect.center().y) / base_scale).round() as i32;
+                    let tap_c =
+                        (self.cam_center_c + (pos.x - rect.center().x) / base_scale).round() as i32;
+                    let tap_r =
+                        (self.cam_center_r + (pos.y - rect.center().y) / base_scale).round() as i32;
                     if (0..ROWS as i32).contains(&tap_r) && (0..COLS as i32).contains(&tap_c) {
                         self.selected_cell = (tap_r, tap_c);
                         let mut best_dist = 8.0_f32;
@@ -662,9 +675,13 @@ impl VulkanApp {
             let half_cols = (rect.width() / base_scale) * 0.55;
             let half_rows = (rect.height() / base_scale) * 0.55;
             let c_min = (self.cam_center_c - half_cols).floor().max(0.0) as usize;
-            let c_max = (self.cam_center_c + half_cols).ceil().min((COLS - 1) as f32) as usize;
+            let c_max = (self.cam_center_c + half_cols)
+                .ceil()
+                .min((COLS - 1) as f32) as usize;
             let r_min = (self.cam_center_r - half_rows).floor().max(0.0) as usize;
-            let r_max = (self.cam_center_r + half_rows).ceil().min((ROWS - 1) as f32) as usize;
+            let r_max = (self.cam_center_r + half_rows)
+                .ceil()
+                .min((ROWS - 1) as f32) as usize;
 
             // 2. Footpaths, Dirt Tracks & Stone Roads
             for r in r_min..=r_max {
@@ -675,8 +692,12 @@ impl VulkanApp {
                         continue;
                     }
                     let (half, col) = match lvl {
-                        RoadLevel::Footpath => (0.25, Color32::from_rgba_unmultiplied(180, 145, 102, 165)),
-                        RoadLevel::Track => (0.38, Color32::from_rgba_unmultiplied(214, 182, 134, 210)),
+                        RoadLevel::Footpath => {
+                            (0.25, Color32::from_rgba_unmultiplied(180, 145, 102, 165))
+                        }
+                        RoadLevel::Track => {
+                            (0.38, Color32::from_rgba_unmultiplied(214, 182, 134, 210))
+                        }
                         RoadLevel::StoneRoad => (0.45, Color32::from_rgb(203, 213, 225)),
                         RoadLevel::None => unreachable!(),
                     };
@@ -800,7 +821,9 @@ impl VulkanApp {
                     let p = self.sim.humans.piety[i];
                     [255 - p * 2, p * 2, 180, 255]
                 } else {
-                    self.sim.camps[self.sim.humans.camp_id[i]].faction.color_rgba
+                    self.sim.camps[self.sim.humans.camp_id[i]]
+                        .faction
+                        .color_rgba
                 };
                 painter.circle_filled(pos, radius, Color32::from_rgba_unmultiplied(r, g, b, a));
             }
@@ -813,7 +836,8 @@ impl VulkanApp {
                         if ui.button("Key").clicked() {
                             self.show_key = !self.show_key;
                         }
-                        let c_idx = sim_core::WorldGrid::idx(self.selected_cell.0, self.selected_cell.1);
+                        let c_idx =
+                            sim_core::WorldGrid::idx(self.selected_cell.0, self.selected_cell.1);
                         let temp = self.sim.grid.temp_field[c_idx];
                         ui.label(format!(
                             "Day {} · {:02}:00 · {:.1}°C",
@@ -862,8 +886,12 @@ impl ApplicationHandler for VulkanApp {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        let Some(vk) = self.vk_state.as_mut() else { return };
-        let Some(window) = self.window.as_ref() else { return };
+        let Some(vk) = self.vk_state.as_mut() else {
+            return;
+        };
+        let Some(window) = self.window.as_ref() else {
+            return;
+        };
 
         let _ = vk.egui_winit.on_window_event(window, &event);
 
@@ -880,7 +908,11 @@ impl ApplicationHandler for VulkanApp {
                 let factor = if scroll_y > 0.0 { 1.25 } else { 0.8 };
                 self.zoom = (self.zoom * factor).clamp(1.0, 16.0);
             }
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
                 self.is_dragging = state == ElementState::Pressed;
                 if !self.is_dragging {
                     self.drag_moved = false;
@@ -911,13 +943,17 @@ impl ApplicationHandler for VulkanApp {
                 let full_output = ctx.run(raw_input, |ctx| self.build_ui(ctx));
                 let vk = self.vk_state.as_mut().unwrap();
                 let window = self.window.as_ref().unwrap();
-                vk.egui_winit.handle_platform_output(window, full_output.platform_output);
+                vk.egui_winit
+                    .handle_platform_output(window, full_output.platform_output);
 
-                let clipped_primitives =
-                    vk.egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
+                let clipped_primitives = vk
+                    .egui_ctx
+                    .tessellate(full_output.shapes, full_output.pixels_per_point);
 
                 unsafe {
-                    vk.device.wait_for_fences(&[vk.in_flight], true, u64::MAX).unwrap();
+                    vk.device
+                        .wait_for_fences(&[vk.in_flight], true, u64::MAX)
+                        .unwrap();
                     vk.device.reset_fences(&[vk.in_flight]).unwrap();
 
                     let (img_idx, _) = vk
@@ -935,7 +971,10 @@ impl ApplicationHandler for VulkanApp {
                         .unwrap();
 
                     vk.device
-                        .reset_command_buffer(vk.command_buffer, vk::CommandBufferResetFlags::empty())
+                        .reset_command_buffer(
+                            vk.command_buffer,
+                            vk::CommandBufferResetFlags::empty(),
+                        )
                         .unwrap();
                     vk.device
                         .begin_command_buffer(
@@ -975,7 +1014,9 @@ impl ApplicationHandler for VulkanApp {
                         .load_op(vk::AttachmentLoadOp::CLEAR)
                         .store_op(vk::AttachmentStoreOp::STORE)
                         .clear_value(vk::ClearValue {
-                            color: vk::ClearColorValue { float32: [0.015, 0.027, 0.055, 1.0] },
+                            color: vk::ClearColorValue {
+                                float32: [0.015, 0.027, 0.055, 1.0],
+                            },
                         })];
 
                     let render_info = vk::RenderingInfo::default()
@@ -986,13 +1027,16 @@ impl ApplicationHandler for VulkanApp {
                         .layer_count(1)
                         .color_attachments(&color_attach);
 
-                    vk.device.cmd_begin_rendering(vk.command_buffer, &render_info);
-                    vk.egui_renderer.cmd_draw(
-                        vk.command_buffer,
-                        vk.swapchain_extent,
-                        full_output.pixels_per_point,
-                        &clipped_primitives,
-                    ).unwrap();
+                    vk.device
+                        .cmd_begin_rendering(vk.command_buffer, &render_info);
+                    vk.egui_renderer
+                        .cmd_draw(
+                            vk.command_buffer,
+                            vk.swapchain_extent,
+                            full_output.pixels_per_point,
+                            &clipped_primitives,
+                        )
+                        .unwrap();
                     vk.device.cmd_end_rendering(vk.command_buffer);
 
                     // Transition to PRESENT_SRC_KHR
@@ -1031,7 +1075,9 @@ impl ApplicationHandler for VulkanApp {
                         .command_buffers(&cmd_bufs)
                         .signal_semaphores(&signal_sems)];
 
-                    vk.device.queue_submit(vk.queue, &submit_info, vk.in_flight).unwrap();
+                    vk.device
+                        .queue_submit(vk.queue, &submit_info, vk.in_flight)
+                        .unwrap();
 
                     let swapchains = [vk.swapchain];
                     let image_indices = [img_idx];

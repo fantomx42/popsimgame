@@ -13,14 +13,29 @@ fn main() {
         let mut fertile_hi = 0usize;
         for i in 0..(COLS * ROWS) {
             let el = g.elevation[i];
-            if el < 0.22 { water += 1; }
-            if el > 0.56 { high += 1; }
-            else if el > 0.36 { mid += 1; }
-            if g.reed[i] > 0.3 { reed += 1; }
-            if g.timber[i] > 0.3 { timber += 1; }
-            if g.clay[i] > 0.3 { clay += 1; }
-            if g.stone[i] > 0.3 { stone += 1; }
-            if g.fertility[i] > 0.75 { fertile_hi += 1; }
+            if el < 0.22 {
+                water += 1;
+            }
+            if el > 0.56 {
+                high += 1;
+            } else if el > 0.36 {
+                mid += 1;
+            }
+            if g.reed[i] > 0.3 {
+                reed += 1;
+            }
+            if g.timber[i] > 0.3 {
+                timber += 1;
+            }
+            if g.clay[i] > 0.3 {
+                clay += 1;
+            }
+            if g.stone[i] > 0.3 {
+                stone += 1;
+            }
+            if g.fertility[i] > 0.75 {
+                fertile_hi += 1;
+            }
         }
         let n = (COLS * ROWS) as f32;
         println!(

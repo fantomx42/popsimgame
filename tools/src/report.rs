@@ -12,12 +12,28 @@ pub struct TimelineEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventKind {
-    StructurePlaced { id: u32, kind: &'static str, r: i32, c: i32, builder: String },
-    Birth { child_name: String, camp_id: usize },
+    StructurePlaced {
+        id: u32,
+        kind: &'static str,
+        r: i32,
+        c: i32,
+        builder: String,
+    },
+    Birth {
+        child_name: String,
+        camp_id: usize,
+    },
     Marriage,
     Quarrel,
-    EraChanged { era: String },
-    StructureSpacingViolation { id_a: u32, id_b: u32, r: i32, c: i32 },
+    EraChanged {
+        era: String,
+    },
+    StructureSpacingViolation {
+        id_a: u32,
+        id_b: u32,
+        r: i32,
+        c: i32,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -79,18 +95,28 @@ pub fn diff(prev: &TickSnapshot, curr: &TickSnapshot, sim: &Simulation) -> Vec<T
     }
 
     if curr.marriages > prev.marriages {
-        events.push(TimelineEvent { day: curr.day, hour: curr.hour, kind: EventKind::Marriage });
+        events.push(TimelineEvent {
+            day: curr.day,
+            hour: curr.hour,
+            kind: EventKind::Marriage,
+        });
     }
 
     if curr.quarrels > prev.quarrels {
-        events.push(TimelineEvent { day: curr.day, hour: curr.hour, kind: EventKind::Quarrel });
+        events.push(TimelineEvent {
+            day: curr.day,
+            hour: curr.hour,
+            kind: EventKind::Quarrel,
+        });
     }
 
     if curr.era != prev.era {
         events.push(TimelineEvent {
             day: curr.day,
             hour: curr.hour,
-            kind: EventKind::EraChanged { era: curr.era.clone() },
+            kind: EventKind::EraChanged {
+                era: curr.era.clone(),
+            },
         });
     }
 
@@ -119,7 +145,10 @@ mod tests {
             let curr = snapshot(&sim);
             if curr.structures_len > prev.structures_len {
                 let events = diff(&prev, &curr, &sim);
-                let placed: Vec<_> = events.iter().filter(|e| matches!(e.kind, EventKind::StructurePlaced { .. })).collect();
+                let placed: Vec<_> = events
+                    .iter()
+                    .filter(|e| matches!(e.kind, EventKind::StructurePlaced { .. }))
+                    .collect();
                 assert!(!placed.is_empty(), "expected a StructurePlaced event");
                 let ev = placed[0];
                 if let EventKind::StructurePlaced { id, r, c, .. } = ev.kind {
@@ -144,7 +173,10 @@ mod tests {
             let curr = snapshot(&sim);
             if curr.births > prev.births {
                 let events = diff(&prev, &curr, &sim);
-                let births: Vec<_> = events.iter().filter(|e| matches!(e.kind, EventKind::Birth { .. })).collect();
+                let births: Vec<_> = events
+                    .iter()
+                    .filter(|e| matches!(e.kind, EventKind::Birth { .. }))
+                    .collect();
                 assert!(!births.is_empty(), "expected a Birth event");
                 return;
             }
@@ -165,10 +197,7 @@ pub struct SpacingViolation {
     pub c: i32,
 }
 
-pub fn check_new_structures(
-    sim: &Simulation,
-    prev_len: usize,
-) -> Vec<SpacingViolation> {
+pub fn check_new_structures(sim: &Simulation, prev_len: usize) -> Vec<SpacingViolation> {
     let mut out = Vec::new();
     for new_idx in prev_len..sim.grid.structures.len() {
         let a = &sim.grid.structures[new_idx];
@@ -196,7 +225,14 @@ mod spacing_tests {
     use sim_core::{Structure, StructureKind};
 
     fn struct_at(id: u32, r: i32, c: i32) -> Structure {
-        Structure { id, kind: StructureKind::Shelter, r, c, camp_id: 0, builder_name: "Test".into() }
+        Structure {
+            id,
+            kind: StructureKind::Shelter,
+            r,
+            c,
+            camp_id: 0,
+            builder_name: "Test".into(),
+        }
     }
 
     #[test]
@@ -269,10 +305,19 @@ pub fn json_escape(s: &str) -> String {
 
 fn json_detail(kind: &EventKind) -> String {
     match kind {
-        EventKind::StructurePlaced { id, kind, r, c, builder } => {
+        EventKind::StructurePlaced {
+            id,
+            kind,
+            r,
+            c,
+            builder,
+        } => {
             format!("Structure {id} ({kind}) placed at ({r}, {c}) by {builder}")
         }
-        EventKind::Birth { child_name, camp_id } => {
+        EventKind::Birth {
+            child_name,
+            camp_id,
+        } => {
             format!("Birth of {child_name} (camp {camp_id})")
         }
         EventKind::Marriage => "Marriage".to_string(),
@@ -318,7 +363,9 @@ pub fn to_json(report: &RunReport) -> String {
 
     s.push_str("\"violations\":[");
     for (i, v) in report.violations.iter().enumerate() {
-        if i > 0 { s.push(','); }
+        if i > 0 {
+            s.push(',');
+        }
         s.push_str(&format!(
             "{{\"day\":{},\"hour\":{},\"id_a\":{},\"id_b\":{},\"r\":{},\"c\":{}}}",
             v.day, v.hour, v.id_a, v.id_b, v.r, v.c
@@ -328,27 +375,39 @@ pub fn to_json(report: &RunReport) -> String {
 
     s.push_str("\"timeline\":[");
     for (i, e) in report.timeline.iter().enumerate() {
-        if i > 0 { s.push(','); }
+        if i > 0 {
+            s.push(',');
+        }
         s.push_str(&format!(
             "{{\"day\":{},\"hour\":{},\"kind\":\"{}\",\"detail\":\"{}\"}}",
-            e.day, e.hour, json_event_kind(&e.kind), json_escape(&json_detail(&e.kind))
+            e.day,
+            e.hour,
+            json_event_kind(&e.kind),
+            json_escape(&json_detail(&e.kind))
         ));
     }
     s.push_str("],");
 
     s.push_str("\"world_history\":[");
     for (i, e) in report.world_history.iter().enumerate() {
-        if i > 0 { s.push(','); }
+        if i > 0 {
+            s.push(',');
+        }
         s.push_str(&format!(
             "{{\"day\":{},\"hour\":{},\"camp_id\":{},\"cause\":\"{}\"}}",
-            e.day, e.hour, e.camp_id, e.cause.kind()
+            e.day,
+            e.hour,
+            e.camp_id,
+            e.cause.kind()
         ));
     }
     s.push_str("],");
 
     s.push_str("\"ruins\":[");
     for (i, r) in report.ruins.iter().enumerate() {
-        if i > 0 { s.push(','); }
+        if i > 0 {
+            s.push(',');
+        }
         s.push_str(&format!(
             "{{\"id\":{},\"kind\":\"{}\",\"r\":{},\"c\":{},\"camp_id\":{},\"collapsed_day\":{},\"integrity\":{:.2}}}",
             r.id, r.kind.label(), r.r, r.c, r.camp_id, r.collapsed_day, r.integrity
@@ -368,14 +427,20 @@ pub fn to_human(report: &RunReport) -> String {
     ));
     s.push_str(&format!(
         "Era: {} ({}) | Pop: {} (Births: {}, Marriages: {}, Quarrels: {})\n",
-        report.era, report.era_bp, report.population, report.births, report.marriages, report.quarrels
+        report.era,
+        report.era_bp,
+        report.population,
+        report.births,
+        report.marriages,
+        report.quarrels
     ));
     s.push_str(&format!(
         "Structures: {} | Footpaths: {} | Tracks: {} | Stone Roads: {}\n",
         report.structures, report.footpaths, report.tracks, report.stone_roads
     ));
     s.push_str(&format!(
-        "Mean piety: {} | Mean diplomacy: {}\n", report.mean_piety, report.mean_diplomacy
+        "Mean piety: {} | Mean diplomacy: {}\n",
+        report.mean_piety, report.mean_diplomacy
     ));
 
     s.push_str(&format!("\nViolations ({}):\n", report.violations.len()));
@@ -390,14 +455,20 @@ pub fn to_human(report: &RunReport) -> String {
         }
     }
 
-    s.push_str(&format!("\nWorld history ({} entries):\n", report.world_history.len()));
+    s.push_str(&format!(
+        "\nWorld history ({} entries):\n",
+        report.world_history.len()
+    ));
     if report.world_history.is_empty() {
         s.push_str("  (none)\n");
     } else {
         for e in &report.world_history {
             s.push_str(&format!(
                 "  day {}, hour {} — Camp {} collapsed: {}\n",
-                e.day, e.hour, e.camp_id, e.cause.label()
+                e.day,
+                e.hour,
+                e.camp_id,
+                e.cause.label()
             ));
         }
     }
@@ -409,7 +480,12 @@ pub fn to_human(report: &RunReport) -> String {
         for r in &report.ruins {
             s.push_str(&format!(
                 "  Camp {} — {} at ({}, {}), collapsed day {}, integrity {:.0}%\n",
-                r.camp_id, r.kind.label(), r.r, r.c, r.collapsed_day, r.integrity * 100.0
+                r.camp_id,
+                r.kind.label(),
+                r.r,
+                r.c,
+                r.collapsed_day,
+                r.integrity * 100.0
             ));
         }
     }
@@ -420,7 +496,12 @@ pub fn to_human(report: &RunReport) -> String {
     } else {
         const MAX_SHOWN: usize = 20;
         for e in report.timeline.iter().take(MAX_SHOWN) {
-            s.push_str(&format!("  day {}, hour {} — {}\n", e.day, e.hour, json_detail(&e.kind)));
+            s.push_str(&format!(
+                "  day {}, hour {} — {}\n",
+                e.day,
+                e.hour,
+                json_detail(&e.kind)
+            ));
         }
         if report.timeline.len() > MAX_SHOWN {
             s.push_str(&format!(
@@ -456,32 +537,47 @@ mod report_tests {
             mean_piety: 54,
             mean_diplomacy: 50,
             violations: vec![SpacingViolation {
-                day: 2, hour: 10, id_a: 3, id_b: 4, r: 100, c: 200,
+                day: 2,
+                hour: 10,
+                id_a: 3,
+                id_b: 4,
+                r: 100,
+                c: 200,
             }],
             timeline: vec![
                 TimelineEvent {
-                    day: 2, hour: 10,
-                    kind: EventKind::StructurePlaced { id: 5, kind: "Wattle & Daub Shelter", r: 100, c: 200, builder: "River \"Bend\" Guild".to_string() },
+                    day: 2,
+                    hour: 10,
+                    kind: EventKind::StructurePlaced {
+                        id: 5,
+                        kind: "Wattle & Daub Shelter",
+                        r: 100,
+                        c: 200,
+                        builder: "River \"Bend\" Guild".to_string(),
+                    },
                 },
-                TimelineEvent { day: 2, hour: 11, kind: EventKind::Marriage },
-            ],
-            world_history: vec![
-                WorldHistoryEntry {
-                    day: 3, hour: 12, camp_id: 1,
-                    cause: sim_core::CollapseCause::Starvation,
-                },
-            ],
-            ruins: vec![
-                sim_core::Ruin {
-                    id: 0,
-                    kind: sim_core::StructureKind::Hearth,
-                    r: 100, c: 200,
-                    camp_id: 1,
-                    collapsed_day: 3,
-                    collapsed_hour: 12,
-                    integrity: 0.8,
+                TimelineEvent {
+                    day: 2,
+                    hour: 11,
+                    kind: EventKind::Marriage,
                 },
             ],
+            world_history: vec![WorldHistoryEntry {
+                day: 3,
+                hour: 12,
+                camp_id: 1,
+                cause: sim_core::CollapseCause::Starvation,
+            }],
+            ruins: vec![sim_core::Ruin {
+                id: 0,
+                kind: sim_core::StructureKind::Hearth,
+                r: 100,
+                c: 200,
+                camp_id: 1,
+                collapsed_day: 3,
+                collapsed_hour: 12,
+                integrity: 0.8,
+            }],
         }
     }
 

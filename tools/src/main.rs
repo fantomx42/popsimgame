@@ -17,15 +17,29 @@ struct Args {
 
 impl Args {
     fn parse() -> Result<Self, String> {
-        let mut args = Args { seed: 42, years: 1, trace: false, json: false, out: None };
+        let mut args = Args {
+            seed: 42,
+            years: 1,
+            trace: false,
+            json: false,
+            out: None,
+        };
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--seed" => {
-                    args.seed = it.next().ok_or("--seed requires a value")?.parse().map_err(|_| "--seed: invalid u64")?;
+                    args.seed = it
+                        .next()
+                        .ok_or("--seed requires a value")?
+                        .parse()
+                        .map_err(|_| "--seed: invalid u64")?;
                 }
                 "--years" => {
-                    args.years = it.next().ok_or("--years requires a value")?.parse().map_err(|_| "--years: invalid u32")?;
+                    args.years = it
+                        .next()
+                        .ok_or("--years requires a value")?
+                        .parse()
+                        .map_err(|_| "--years: invalid u32")?;
                 }
                 "--trace" => args.trace = true,
                 "--json" => args.json = true,
@@ -90,12 +104,20 @@ fn main() {
         let new_violations = check_new_structures(&sim, prev.structures_len);
         for v in &new_violations {
             if args.trace {
-                println!("d{} h{}: spacing violation between structures {} and {}", v.day, v.hour, v.id_a, v.id_b);
+                println!(
+                    "d{} h{}: spacing violation between structures {} and {}",
+                    v.day, v.hour, v.id_a, v.id_b
+                );
             }
             timeline.push(TimelineEvent {
                 day: v.day,
                 hour: v.hour,
-                kind: EventKind::StructureSpacingViolation { id_a: v.id_a, id_b: v.id_b, r: v.r, c: v.c },
+                kind: EventKind::StructureSpacingViolation {
+                    id_a: v.id_a,
+                    id_b: v.id_b,
+                    r: v.r,
+                    c: v.c,
+                },
             });
         }
         violations.extend(new_violations);
@@ -127,7 +149,11 @@ fn main() {
         ruins: sim.grid.ruins.clone(),
     };
 
-    let output = if args.json { to_json(&report) } else { to_human(&report) };
+    let output = if args.json {
+        to_json(&report)
+    } else {
+        to_human(&report)
+    };
 
     if let Some(path) = &args.out {
         if let Err(e) = std::fs::write(path, &output) {
@@ -140,17 +166,29 @@ fn main() {
     }
 
     if !report.violations.is_empty() {
-        eprintln!("\n{} spacing violation(s) detected", report.violations.len());
+        eprintln!(
+            "\n{} spacing violation(s) detected",
+            report.violations.len()
+        );
         exit(1);
     }
 }
 
 fn detail_for(ev: &TimelineEvent) -> String {
     match &ev.kind {
-        EventKind::StructurePlaced { id, kind, r, c, builder } => {
+        EventKind::StructurePlaced {
+            id,
+            kind,
+            r,
+            c,
+            builder,
+        } => {
             format!("structure {id} ({kind}) placed at ({r}, {c}) by {builder}")
         }
-        EventKind::Birth { child_name, camp_id } => format!("birth of {child_name} (camp {camp_id})"),
+        EventKind::Birth {
+            child_name,
+            camp_id,
+        } => format!("birth of {child_name} (camp {camp_id})"),
         EventKind::Marriage => "marriage".to_string(),
         EventKind::Quarrel => "quarrel".to_string(),
         EventKind::EraChanged { era } => format!("era changed to {era}"),

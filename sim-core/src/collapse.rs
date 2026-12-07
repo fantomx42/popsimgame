@@ -8,8 +8,8 @@
 //! humans stay alive but inert (physiology still ticks, no movement, no
 //! gathering). Index stability is preserved — humans are never removed.
 
-use crate::sim::{Simulation, FoundingCamp};
 use crate::grid::{WorldGrid, COLS, ROWS};
+use crate::sim::{FoundingCamp, Simulation};
 
 /// Mean kcal of living humans in a camp below which starvation counter ticks.
 pub const STARVATION_KCAL_THRESHOLD: f32 = 500.0;
@@ -58,7 +58,10 @@ impl WorldHistoryEntry {
     pub fn text(&self, camp: &FoundingCamp) -> String {
         format!(
             "Day {} — Camp {} ({}) collapsed: {}",
-            self.day, self.camp_id, camp.faction.name, self.cause.label()
+            self.day,
+            self.camp_id,
+            camp.faction.name,
+            self.cause.label()
         )
     }
 }
@@ -135,7 +138,8 @@ impl Simulation {
         self.grid.place_ruins_for_camp(camp_id, self.day, self.hour);
         // Folklore: record a story about the fall.
         let camp_label = self.camps[camp_id].faction.name.to_string();
-        self.culture.record_collapse_lore(&camp_label, cause.label());
+        self.culture
+            .record_collapse_lore(&camp_label, cause.label());
     }
 }
 
