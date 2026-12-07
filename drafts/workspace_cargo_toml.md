@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "sim-core",
+    "render",
+    "tools",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

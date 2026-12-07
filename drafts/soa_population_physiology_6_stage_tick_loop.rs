@@ -1,0 +1,935 @@
+use crate::grid::{FastRng, StructureKind, WorldGrid, COLS, ROWS};
+use crate::social::{
+    CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, MoralAxis,
+    MoralProfile, RecipeKind, ResourceKind, SocialBond,
+};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug)]
+pub struct ClanFaction {
+    pub id: usize,
+    pub name: &'static str,
+    pub color_rgba: [u8; 4],
+}
+
+pub const CLAN_FACTIONS: [ClanFaction; 5] = [
+    ClanFaction { id: 0, name: "River-Bend Guild", color_rgba: [56, 189, 248, 255] },
+    ClanFaction { id: 1, name: "Timber-Hearth Clan", color_rgba: [52, 211, 153, 255] },
+    ClanFaction { id: 2, name: "Flint-Ridge Folk", color_rgba: [251, 191, 36, 255] },
+    ClanFaction { id: 3, name: "Red-Loam Kin", color_rgba: [251, 113, 133, 255] },
+    ClanFaction { id: 4, name: "Star-Cairn Band", color_rgba: [167, 139, 250, 255] },
+];
+
+const FIRST_NAMES: [&str; 24] = [
+    "Ayla", "Tor", "Kael", "Mira", "Oren", "Sora", "Bran", "Lina",
+    "Daro", "Vesper", "Niam", "Talia", "Corin", "Mael", "Eira", "Ronan",
+    "Yara", "Fen", "Bram", "Kira", "Sol", "Thalia", "Alden", "Nora",
+];
+
+#[derive(Clone, Debug)]
+pub struct FoundingCamp {
+    pub id: usize,
+    pub r: i32,
+    pub c: i32,
+    pub faction: ClanFaction,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionKind {
+    SeekingWater,
+    Foraging,
+    BuildingVillage,
+    ClanExchange,
+    Gathering,
+    Quarrelling,
+    WeddedMate,
+}
+
+impl ActionKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SeekingWater => "Seeking Water",
+            Self::Foraging => "Foraging",
+            Self::BuildingVillage => "Building Village",
+            Self::ClanExchange => "Clan Exchange",
+            Self::Gathering => "Gathering",
+            Self::Quarrelling => "Quarrelling",
+            Self::WeddedMate => "Wedded Mate",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Inventory {
+    pub timber: u8,
+    pub reed: u8,
+    pub clay: u8,
+    pub stone: u8,
+    pub food: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Gear {
+    pub tool: bool,
+    pub cloak: bool,
+    pub pottery: bool,
+    pub metal: bool,
+}
+
+/// Structure-of-Arrays (SoA) storage for all clan members.
+#[derive(Default)]
+pub struct HumanPopulation {
+    pub ids: Vec<u32>,
+    pub names: Vec<String>,
+    pub r: Vec<i32>,
+    pub c: Vec<i32>,
+    pub sub_x: Vec<u8>,
+    pub sub_y: Vec<u8>,
+    pub target_r: Vec<i32>,
+    pub target_c: Vec<i32>,
+    pub camp_id: Vec<usize>,
+    pub faction_idx: Vec<usize>,
+    pub age_years: Vec<u16>,
+    pub iq: Vec<CognitiveProfile>,
+    pub faith: Vec<FaithTradition>,
+    pub piety: Vec<u8>,
+    pub morals: Vec<MoralProfile>,
+    pub reputation: Vec<u8>,
+    pub kcal: Vec<f32>,
+    pub hydration: Vec<f32>,
+    pub warmth: Vec<f32>,
+    pub action: Vec<ActionKind>,
+    pub inv: Vec<Inventory>,
+    pub gear: Vec<Gear>,
+    pub spouse_id: Vec<Option<u32>>,
+    pub parent_ids: Vec<[Option<u32>; 2]>,
+    pub children_ids: Vec<Vec<u32>>,
+    pub home_structure_id: Vec<Option<u32>>,
+    pub bonds: Vec<HashMap<u32, SocialBond>>,
+    pub lore: Vec<Vec<String>>,
+    pub births: u32,
+    next_id: u32,
+}
+
+impl HumanPopulation {
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    pub fn index_of(&self, id: u32) -> Option<usize> {
+        self.ids.binary_search(&id).ok()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        &mut self,
+        rng: &mut FastRng,
+        name: String,
+        r: i32,
+        c: i32,
+        camp_id: usize,
+        faction_idx: usize,
+        parents: Option<(usize, usize)>,
+        default_story: String,
+    ) -> u32 {
+        self.next_id += 1;
+        let id = self.next_id;
+
+        let (age, iq, faith, p_ids) = match parents {
+            Some((pa, pb)) => (
+                1,
+                CognitiveProfile::generate(rng, Some((self.iq[pa], self.iq[pb]))),
+                self.faith[pa],
+                [Some(self.ids[pa]), Some(self.ids[pb])],
+            ),
+            None => (
+                18 + rng.range_i32(0, 26) as u16,
+                CognitiveProfile::generate(rng, None),
+                FaithTradition::ALL[camp_id % FaithTradition::ALL.len()],
+                [None, None],
+            ),
+        };
+
+        self.ids.push(id);
+        self.names.push(name);
+        self.r.push(r);
+        self.c.push(c);
+        self.sub_x.push(4);
+        self.sub_y.push(4);
+        self.target_r.push(r);
+        self.target_c.push(c);
+        self.camp_id.push(camp_id);
+        self.faction_idx.push(faction_idx);
+        self.age_years.push(age);
+        self.iq.push(iq);
+        self.faith.push(faith);
+        self.piety.push(45 + rng.range_i32(0, 35) as u8);
+        self.morals.push(MoralProfile::generate(rng));
+        self.reputation.push(70 + rng.range_i32(0, 20) as u8);
+        self.kcal.push(1650.0);
+        self.hydration.push(82.0);
+        self.warmth.push(85.0);
+        self.action.push(ActionKind::Foraging);
+        self.inv.push(Inventory { timber: 1, reed: 0, clay: 0, stone: 0, food: 2 });
+        self.gear.push(Gear::default());
+        self.spouse_id.push(None);
+        self.parent_ids.push(p_ids);
+        self.children_ids.push(Vec::new());
+        self.home_structure_id.push(None);
+        self.bonds.push(HashMap::new());
+        self.lore.push(vec![default_story]);
+
+        id
+    }
+
+    pub fn ensure_bond(&mut self, idx_a: usize, id_b: u32, is_kin: bool) -> &mut SocialBond {
+        let same_camp = self
+            .index_of(id_b)
+            .map(|ib| self.camp_id[idx_a] == self.camp_id[ib])
+            .unwrap_or(false);
+
+        self.bonds[idx_a].entry(id_b).or_insert(SocialBond {
+            trust: if is_kin { 92.0 } else if same_camp { 68.0 } else { 48.0 },
+            affinity: if is_kin { 88.0 } else if same_camp { 62.0 } else { 45.0 },
+            kin: is_kin,
+            barter_count: 0,
+            rival: false,
+        })
+    }
+
+    pub fn mean_iq(&self) -> i16 {
+        if self.iq.is_empty() {
+            return 100;
+        }
+        let sum: i32 = self.iq.iter().map(|p| p.g as i32).sum();
+        (sum / self.iq.len() as i32) as i16
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaunaKind {
+    Aurochs,
+    Bee,
+}
+
+#[derive(Default)]
+pub struct WildFauna {
+    pub ids: Vec<u32>,
+    pub kind: Vec<FaunaKind>,
+    pub r: Vec<i32>,
+    pub c: Vec<i32>,
+}
+
+impl WildFauna {
+    pub fn step_all(&mut self, rng: &mut FastRng, grid: &WorldGrid) {
+        for i in 0..self.ids.len() {
+            let nr = self.r[i] + rng.range_i32(-1, 2);
+            let nc = self.c[i] + rng.range_i32(-1, 2);
+            if grid.is_passable(nr, nc) {
+                self.r[i] = nr;
+                self.c[i] = nc;
+            }
+        }
+    }
+}
+
+pub struct Simulation {
+    pub day: u32,
+    pub hour: u32,
+    pub rng: FastRng,
+    pub grid: WorldGrid,
+    pub camps: Vec<FoundingCamp>,
+    pub humans: HumanPopulation,
+    pub fauna: WildFauna,
+    pub discovery: DiscoveryState,
+    pub culture: CultureAndPolitics,
+}
+
+impl Simulation {
+    pub fn new(seed: u64) -> Self {
+        let mut rng = FastRng::new(seed);
+        let camp_count = 5;
+        let mut grid = WorldGrid::generate(seed, camp_count);
+        let mut camps = Vec::with_capacity(camp_count);
+
+        // Place 5 well-separated founding camps
+        while camps.len() < camp_count {
+            let r = rng.range_i32(45, ROWS as i32 - 45);
+            let c = rng.range_i32(55, COLS as i32 - 55);
+            if !grid.is_passable(r, c) {
+                continue;
+            }
+            let far_enough = camps
+                .iter()
+                .all(|existing: &FoundingCamp| ((existing.r - r) as f32).hypot((existing.c - c) as f32) >= 85.0);
+            if far_enough {
+                let camp_id = camps.len();
+                let faction = CLAN_FACTIONS[camp_id % CLAN_FACTIONS.len()];
+                camps.push(FoundingCamp { id: camp_id, r, c, faction });
+                grid.place_structure(StructureKind::Hearth, r, c, camp_id, faction.name);
+                grid.place_structure(StructureKind::Shelter, r + 5, c + 4, camp_id, faction.name);
+            }
+        }
+
+        let mut humans = HumanPopulation::default();
+        let culture = CultureAndPolitics::default();
+
+        // Cluster 48 initial clan members across the 5 founding camps
+        for i in 0..48 {
+            let camp = &camps[i % camps.len()];
+            let mut sr = camp.r;
+            let mut sc = camp.c;
+            for _ in 0..12 {
+                let tr = camp.r + rng.range_i32(-7, 8);
+                let tc = camp.c + rng.range_i32(-7, 8);
+                if grid.is_passable(tr, tc) {
+                    sr = tr;
+                    sc = tc;
+                    break;
+                }
+            }
+            let base = FIRST_NAMES[i % FIRST_NAMES.len()];
+            let name = if i >= FIRST_NAMES.len() {
+                format!("{base} II")
+            } else {
+                base.to_string()
+            };
+            let story = culture.stories[camp.id % culture.stories.len()].clone();
+            humans.spawn(&mut rng, name, sr, sc, camp.id, camp.id % CLAN_FACTIONS.len(), None, story);
+        }
+
+        // Pre-seed intra-camp trust bonds
+        for i in 0..humans.len() {
+            for j in (i + 1)..humans.len() {
+                if humans.camp_id[i] == humans.camp_id[j] {
+                    let id_i = humans.ids[i];
+                    let id_j = humans.ids[j];
+                    humans.ensure_bond(i, id_j, false);
+                    humans.ensure_bond(j, id_i, false);
+                }
+            }
+        }
+
+        // Spawn 36 wild fauna (aurochs & golden honeybees)
+        let mut fauna = WildFauna::default();
+        for i in 0..36 {
+            let mut fr = rng.range_i32(40, ROWS as i32 - 40);
+            let mut fc = rng.range_i32(40, COLS as i32 - 40);
+            if !grid.is_passable(fr, fc) {
+                let fallback = &camps[i % camps.len()];
+                fr = fallback.r + 12;
+                fc = fallback.c + 12;
+            }
+            fauna.ids.push((i + 1) as u32);
+            fauna.kind.push(if i % 3 == 0 { FaunaKind::Bee } else { FaunaKind::Aurochs });
+            fauna.r.push(fr);
+            fauna.c.push(fc);
+        }
+
+        let mut sim = Self {
+            day: 1,
+            hour: 6,
+            rng,
+            grid,
+            camps,
+            humans,
+            fauna,
+            discovery: DiscoveryState::default(),
+            culture,
+        };
+        sim.evaluate_leadership_and_faith();
+        sim
+    }
+
+    /// Executes one full deterministic hourly simulation tick across 6 explicit stages.
+    pub fn step_hour(&mut self) {
+        self.hour += 1;
+        if self.hour >= 24 {
+            self.hour = 0;
+            self.day += 1;
+            if self.day % 30 == 0 {
+                for age in &mut self.humans.age_years {
+                    *age += 1;
+                }
+            }
+        }
+
+        // Stage 1: Atmosphere & Hydrology (parallel over 201,600 cells)
+        self.grid.step_atmosphere(self.hour);
+
+        // Stage 2: Movement & 8x8 Sub-Cell Path Wear
+        self.stage_movement_and_paths();
+
+        // Stage 3: Embodied Physiology & Sustenance
+        self.stage_physiology();
+
+        // Stage 4: Discovery, Gathering, Crafting & Spaced Village Construction
+        self.stage_work_and_construction();
+
+        // Stage 5: Social Memory, Barter, Lore, Courtship & Childbirth
+        self.stage_social_and_kinship();
+
+        // Stage 6: Fauna, Faith, Governance & Historical Era Evaluation
+        self.fauna.step_all(&mut self.rng, &self.grid);
+        self.evaluate_leadership_and_faith();
+        self.culture.evaluate_era(
+            &self.discovery,
+            self.humans.len(),
+            self.grid.stone_road_count,
+        );
+    }
+
+    fn stage_movement_and_paths(&mut self) {
+        let has_stone = self.discovery.has_resource(ResourceKind::Stone);
+        for i in 0..self.humans.len() {
+            let speed_mult = self.grid.road_speed_multiplier(self.humans.r[i], self.humans.c[i]);
+            let steps = if speed_mult > 1.3 && self.rng.f32() < 0.45 { 2 } else { 1 };
+
+            for _ in 0..steps {
+                let dr = (self.humans.target_r[i] - self.humans.r[i]).signum();
+                let dc = (self.humans.target_c[i] - self.humans.c[i]).signum();
+                let nr = self.humans.r[i] + dr;
+                let nc = self.humans.c[i] + dc;
+                if self.grid.is_passable(nr, nc) {
+                    self.humans.r[i] = nr;
+                    self.humans.c[i] = nc;
+                    self.humans.sub_x[i] = ((self.humans.sub_x[i] as i8 + dc as i8 + 8) & 7) as u8;
+                    self.humans.sub_y[i] = ((self.humans.sub_y[i] as i8 + dr as i8 + 8) & 7) as u8;
+                    self.grid.record_step(
+                        nr,
+                        nc,
+                        self.humans.sub_x[i],
+                        self.humans.sub_y[i],
+                        has_stone,
+                    );
+                }
+            }
+        }
+    }
+
+    fn stage_physiology(&mut self) {
+        for i in 0..self.humans.len() {
+            let idx = WorldGrid::idx(self.humans.r[i], self.humans.c[i]);
+            let slope_cost = 1.0 + self.grid.slope_deg[idx] * 0.035;
+
+            self.humans.kcal[i] = (self.humans.kcal[i] - 18.0 * slope_cost).clamp(300.0, 2400.0);
+            self.humans.hydration[i] =
+                (self.humans.hydration[i] - 2.4 * slope_cost).clamp(0.0, 100.0);
+
+            let eff_temp = self.grid.effective_temp[idx];
+            let cloak_bonus = if self.humans.gear[i].cloak { 6.5 } else { 0.0 };
+            if eff_temp + cloak_bonus < 10.0 {
+                let chill = (10.0 - (eff_temp + cloak_bonus)) * 0.45;
+                self.humans.warmth[i] = (self.humans.warmth[i] - chill).clamp(10.0, 100.0);
+            } else {
+                self.humans.warmth[i] = (self.humans.warmth[i] + 2.5).clamp(10.0, 100.0);
+            }
+
+            if self.humans.kcal[i] < 1200.0 && self.humans.inv[i].food > 0 {
+                self.humans.inv[i].food -= 1;
+                self.humans.kcal[i] = (self.humans.kcal[i] + 620.0).clamp(0.0, 2400.0);
+            }
+            if self.grid.moisture[idx] > 0.68 && self.humans.hydration[i] < 85.0 {
+                self.humans.hydration[i] = (self.humans.hydration[i] + 32.0).clamp(0.0, 100.0);
+            }
+        }
+    }
+
+    fn stage_work_and_construction(&mut self) {
+        for i in 0..self.humans.len() {
+            let r = self.humans.r[i];
+            let c = self.humans.c[i];
+            let arrived = (r - self.humans.target_r[i]).abs() <= 1
+                && (c - self.humans.target_c[i]).abs() <= 1;
+
+            if arrived {
+                let idx = WorldGrid::idx(r, c);
+                self.attempt_discovery(i, idx);
+
+                if self.humans.action[i] == ActionKind::BuildingVillage {
+                    let bps = self.discovery.available_blueprints();
+                    let chosen = if bps.is_empty() {
+                        StructureKind::Hearth
+                    } else {
+                        bps[self.rng.range_usize(0, bps.len())]
+                    };
+                    let camp_id = self.humans.camp_id[i];
+                    let builder = self.humans.names[i].clone();
+                    if let Some(struct_id) =
+                        self.grid.place_structure(chosen, r, c, camp_id, &builder)
+                    {
+                        let inv = &mut self.humans.inv[i];
+                        inv.timber = inv.timber.saturating_sub(1);
+                        inv.reed = inv.reed.saturating_sub(1);
+                        inv.clay = inv.clay.saturating_sub(1);
+                        if self.humans.home_structure_id[i].is_none()
+                            && matches!(chosen, StructureKind::Shelter | StructureKind::Hearth)
+                        {
+                            self.humans.home_structure_id[i] = Some(struct_id);
+                        }
+                    }
+                } else {
+                    // Harvest local resources & craft gear
+                    let inv = &mut self.humans.inv[i];
+                    if self.grid.timber[idx] > 0.25 {
+                        inv.timber = (inv.timber + 1).min(5);
+                        inv.food = (inv.food + 1).min(5);
+                    }
+                    if self.discovery.has_resource(ResourceKind::Reed) && self.grid.reed[idx] > 0.22 {
+                        inv.reed = (inv.reed + 1).min(5);
+                    }
+                    if self.discovery.has_resource(ResourceKind::Clay) && self.grid.clay[idx] > 0.22 {
+                        inv.clay = (inv.clay + 1).min(5);
+                    }
+                    if self.discovery.has_resource(ResourceKind::Stone)
+                        && self.grid.stone[idx] > 0.22
+                    {
+                        inv.stone = (inv.stone + 1).min(5);
+                    }
+
+                    let gear = &mut self.humans.gear[i];
+                    if !gear.tool
+                        && self.discovery.has_recipe(RecipeKind::FlintBlade)
+                        && inv.stone >= 1
+                    {
+                        inv.stone -= 1;
+                        gear.tool = true;
+                    }
+                    if !gear.cloak
+                        && self.discovery.has_recipe(RecipeKind::ReedCloak)
+                        && inv.reed >= 1
+                    {
+                        inv.reed -= 1;
+                        gear.cloak = true;
+                    }
+                    if !gear.pottery
+                        && self.discovery.has_recipe(RecipeKind::ClayAmphora)
+                        && inv.clay >= 1
+                    {
+                        inv.clay -= 1;
+                        gear.pottery = true;
+                    }
+                    if !gear.metal
+                        && self.discovery.has_recipe(RecipeKind::BronzeAdze)
+                        && inv.stone >= 2
+                    {
+                        inv.stone -= 2;
+                        gear.metal = true;
+                    }
+                }
+            }
+
+            self.choose_next_action(i);
+        }
+    }
+
+    fn attempt_discovery(&mut self, human_idx: usize, cell_idx: usize) {
+        let perceptive_chance = 0.03 + (self.humans.iq[human_idx].p - 90) as f32 * 0.0012;
+        if self.rng.f32() > perceptive_chance {
+            return;
+        }
+        if !self.discovery.has_resource(ResourceKind::Reed) && self.grid.reed[cell_idx] > 0.25 {
+            self.discovery.unlock_resource(ResourceKind::Reed);
+            self.discovery.unlock_recipe(RecipeKind::ReedCloak);
+            return;
+        }
+        if !self.discovery.has_resource(ResourceKind::Clay) && self.grid.clay[cell_idx] > 0.25 {
+            self.discovery.unlock_resource(ResourceKind::Clay);
+            self.discovery.unlock_recipe(RecipeKind::ClayAmphora);
+            self.discovery.unlock_blueprint(StructureKind::Cistern);
+            return;
+        }
+        if !self.discovery.has_resource(ResourceKind::Stone) && self.grid.stone[cell_idx] > 0.25 {
+            self.discovery.unlock_resource(ResourceKind::Stone);
+            self.discovery.unlock_blueprint(StructureKind::StandingStone);
+            return;
+        }
+        if self.discovery.discovered_resource_count() >= 4
+            && !self.discovery.has_blueprint(StructureKind::MilletPlot)
+        {
+            self.discovery.unlock_blueprint(StructureKind::MilletPlot);
+            return;
+        }
+        if self.discovery.discovered_resource_count() == 5
+            && !self.discovery.has_blueprint(StructureKind::Kiln)
+        {
+            self.discovery.unlock_blueprint(StructureKind::Kiln);
+            self.discovery.unlock_recipe(RecipeKind::BronzeAdze);
+            return;
+        }
+        if self.discovery.has_blueprint(StructureKind::Kiln)
+            && !self.discovery.has_recipe(RecipeKind::IronSickle)
+        {
+            self.discovery.unlock_recipe(RecipeKind::IronSickle);
+        }
+    }
+
+    fn choose_next_action(&mut self, i: usize) {
+        let camp_id = self.humans.camp_id[i];
+        let camp = &self.camps[camp_id];
+        let (camp_r, camp_c) = (camp.r, camp.c);
+
+        if self.humans.hydration[i] < 45.0 {
+            self.humans.action[i] = ActionKind::SeekingWater;
+            let (tr, tc) = self.pick_nearby_target(camp_r, camp_c, 18, |g, idx| {
+                g.freshwater[idx] > 0.2 || g.moisture[idx] > 0.65
+            });
+            self.humans.target_r[i] = tr;
+            self.humans.target_c[i] = tc;
+            return;
+        }
+
+        if self.humans.kcal[i] < 1150.0 && self.humans.inv[i].food == 0 {
+            self.humans.action[i] = ActionKind::Foraging;
+            let (tr, tc) = self.pick_nearby_target(camp_r, camp_c, 16, |g, idx| {
+                g.timber[idx] > 0.35 || g.reed[idx] > 0.30
+            });
+            self.humans.target_r[i] = tr;
+            self.humans.target_c[i] = tc;
+            return;
+        }
+
+        let inv = self.humans.inv[i];
+        let total_mats = inv.timber as u16 + inv.reed as u16 + inv.clay as u16 + inv.stone as u16;
+        if total_mats >= 3 && self.rng.f32() < 0.22 {
+            let cand_r = (camp_r + self.rng.range_i32(-11, 12)).clamp(4, ROWS as i32 - 5);
+            let cand_c = (camp_c + self.rng.range_i32(-11, 12)).clamp(4, COLS as i32 - 5);
+            if self.grid.can_place_structure_at(cand_r, cand_c, camp_id) {
+                self.humans.action[i] = ActionKind::BuildingVillage;
+                self.humans.target_r[i] = cand_r;
+                self.humans.target_c[i] = cand_c;
+                return;
+            }
+        }
+
+        if self.rng.f32() < 0.35 {
+            self.humans.action[i] = ActionKind::ClanExchange;
+            self.humans.target_r[i] = (camp_r + self.rng.range_i32(-6, 7)).clamp(3, ROWS as i32 - 4);
+            self.humans.target_c[i] = (camp_c + self.rng.range_i32(-6, 7)).clamp(3, COLS as i32 - 4);
+        } else {
+            self.humans.action[i] = ActionKind::Gathering;
+            self.humans.target_r[i] =
+                (camp_r + self.rng.range_i32(-12, 13)).clamp(3, ROWS as i32 - 4);
+            self.humans.target_c[i] =
+                (camp_c + self.rng.range_i32(-12, 13)).clamp(3, COLS as i32 - 4);
+        }
+    }
+
+    fn pick_nearby_target<F>(
+        &mut self,
+        origin_r: i32,
+        origin_c: i32,
+        radius: i32,
+        predicate: F,
+    ) -> (i32, i32)
+    where
+        F: Fn(&WorldGrid, usize) -> bool,
+    {
+        for _ in 0..14 {
+            let rr = (origin_r + self.rng.range_i32(-radius, radius + 1)).clamp(3, ROWS as i32 - 4);
+            let cc = (origin_c + self.rng.range_i32(-radius, radius + 1)).clamp(3, COLS as i32 - 4);
+            if self.grid.is_passable(rr, cc) && predicate(&self.grid, WorldGrid::idx(rr, cc)) {
+                return (rr, cc);
+            }
+        }
+        (origin_r, origin_c)
+    }
+
+    fn stage_social_and_kinship(&mut self) {
+        let initial_len = self.humans.len();
+        let mut pending_births: Vec<(usize, usize)> = Vec::new();
+
+        for a in 0..initial_len {
+            let r_a = self.humans.r[a];
+            let c_a = self.humans.c[a];
+            let id_a = self.humans.ids[a];
+
+            let mut peer_idx = None;
+            for b in 0..initial_len {
+                if a != b && (self.humans.r[b] - r_a).abs() <= 3 && (self.humans.c[b] - c_a).abs() <= 3
+                {
+                    peer_idx = Some(b);
+                    break;
+                }
+            }
+            let Some(b) = peer_idx else { continue };
+            let id_b = self.humans.ids[b];
+
+            self.humans.ensure_bond(a, id_b, false);
+            self.humans.ensure_bond(b, id_a, false);
+
+            let is_kin = self.humans.bonds[a][&id_b].kin;
+            let is_spouse = self.humans.spouse_id[a] == Some(id_b);
+
+            let sin_pressure = (self.humans.morals[a].get(MoralAxis::Wrath)
+                + self.humans.morals[a].get(MoralAxis::Envy)
+                + self.humans.morals[a].get(MoralAxis::Pride)
+                + self.humans.morals[b].get(MoralAxis::Wrath)
+                + self.humans.morals[b].get(MoralAxis::Envy)
+                + self.humans.morals[b].get(MoralAxis::Pride)) as f32
+                / 6.0;
+
+            let camp_a = self.humans.camp_id[a];
+            let camp_b = self.humans.camp_id[b];
+            let camp_rel = self.culture.camp_relation(camp_a, camp_b);
+            let quarrel_chance = (0.08
+                + if sin_pressure > 15.0 { (sin_pressure - 15.0) * 0.004 } else { 0.0 }
+                + if camp_rel < 45.0 { 0.14 } else { 0.0 })
+            .clamp(0.04, 0.45);
+
+            if !is_kin && !is_spouse && self.rng.f32() < quarrel_chance {
+                for (u, peer_id) in [(a, id_b), (b, id_a)] {
+                    if let Some(bond) = self.humans.bonds[u].get_mut(&peer_id) {
+                        bond.trust = (bond.trust - 16.0).clamp(0.0, 100.0);
+                        bond.affinity = (bond.affinity - 14.0).clamp(0.0, 100.0);
+                        if bond.trust < 34.0 {
+                            bond.rival = true;
+                        }
+                    }
+                    self.humans.reputation[u] = self.humans.reputation[u].saturating_sub(3);
+                    self.humans.action[u] = ActionKind::Quarrelling;
+                }
+                self.culture.adjust_camp_relation(camp_a, camp_b, -5.0);
+                self.culture.quarrels += 1;
+                continue;
+            }
+
+            // Cooperative Exchange, Barter & Cultural Sharing
+            let faith_mult = if self.humans.faith[a] == self.humans.faith[b] { 1.25 } else { 0.85 };
+            for (u, peer_id) in [(a, id_b), (b, id_a)] {
+                if let Some(bond) = self.humans.bonds[u].get_mut(&peer_id) {
+                    bond.trust = (bond.trust + 7.0 * faith_mult).clamp(0.0, 100.0);
+                    bond.affinity = (bond.affinity + 6.0 * faith_mult).clamp(0.0, 100.0);
+                    if bond.trust >= 42.0 {
+                        bond.rival = false;
+                    }
+                }
+            }
+
+            // Barter surplus resources
+            let mut traded = false;
+            if self.humans.inv[a].timber >= 2 && self.humans.inv[b].timber == 0 {
+                self.humans.inv[a].timber -= 1;
+                self.humans.inv[b].timber += 1;
+                traded = true;
+            } else if self.humans.inv[a].reed >= 2 && self.humans.inv[b].reed == 0 {
+                self.humans.inv[a].reed -= 1;
+                self.humans.inv[b].reed += 1;
+                traded = true;
+            } else if self.humans.inv[a].clay >= 2 && self.humans.inv[b].clay == 0 {
+                self.humans.inv[a].clay -= 1;
+                self.humans.inv[b].clay += 1;
+                traded = true;
+            } else if self.humans.inv[a].stone >= 2 && self.humans.inv[b].stone == 0 {
+                self.humans.inv[a].stone -= 1;
+                self.humans.inv[b].stone += 1;
+                traded = true;
+            }
+            if traded {
+                if let Some(ba) = self.humans.bonds[a].get_mut(&id_b) {
+                    ba.barter_count = ba.barter_count.saturating_add(1);
+                }
+                if let Some(bb) = self.humans.bonds[b].get_mut(&id_a) {
+                    bb.barter_count = bb.barter_count.saturating_add(1);
+                }
+                self.humans.morals[a].adjust(MoralAxis::Greed, -4);
+            }
+
+            // Share or compose oral lore
+            if !self.humans.lore[a].is_empty() && self.humans.lore[b].len() < 8 {
+                let s_idx = self.rng.range_usize(0, self.humans.lore[a].len());
+                let story = self.humans.lore[a][s_idx].clone();
+                if !self.humans.lore[b].contains(&story) {
+                    self.humans.lore[b].push(story);
+                }
+            } else if self.rng.f32() < 0.08 {
+                let author = self.humans.names[a].clone();
+                if let Some(story) = self.culture.compose_story(&author) {
+                    if !self.humans.lore[a].contains(&story) {
+                        self.humans.lore[a].push(story);
+                    }
+                }
+            }
+
+            self.culture.adjust_camp_relation(camp_a, camp_b, 2.0);
+            self.humans.morals[a].adjust(MoralAxis::Envy, -3);
+            self.humans.morals[b].adjust(MoralAxis::Envy, -3);
+
+            // Courtship & Marriage
+            let trust_ab = self.humans.bonds[a][&id_b].trust;
+            let trust_ba = self.humans.bonds[b][&id_a].trust;
+            if self.humans.spouse_id[a].is_none()
+                && self.humans.spouse_id[b].is_none()
+                && !is_kin
+                && self.humans.age_years[a] >= 18
+                && self.humans.age_years[b] >= 18
+                && trust_ab >= 76.0
+                && trust_ba >= 76.0
+            {
+                self.humans.spouse_id[a] = Some(id_b);
+                self.humans.spouse_id[b] = Some(id_a);
+                if let Some(ba) = self.humans.bonds[a].get_mut(&id_b) {
+                    ba.kin = true;
+                }
+                if let Some(bb) = self.humans.bonds[b].get_mut(&id_a) {
+                    bb.kin = true;
+                }
+                if self.humans.home_structure_id[a].is_some()
+                    && self.humans.home_structure_id[b].is_none()
+                {
+                    self.humans.home_structure_id[b] = self.humans.home_structure_id[a];
+                } else if self.humans.home_structure_id[b].is_some()
+                    && self.humans.home_structure_id[a].is_none()
+                {
+                    self.humans.home_structure_id[a] = self.humans.home_structure_id[b];
+                }
+                self.culture.marriages += 1;
+                self.humans.action[a] = ActionKind::WeddedMate;
+                self.humans.action[b] = ActionKind::WeddedMate;
+                continue;
+            }
+
+            // Childbirth check for married couples
+            if self.humans.spouse_id[a] == Some(id_b)
+                && (18..=46).contains(&self.humans.age_years[a])
+                && self.humans.kcal[a] > 1100.0
+                && self.humans.kcal[b] > 1100.0
+                && (self.humans.len() + pending_births.len()) < 84
+                && self.rng.f32() < 0.06
+            {
+                pending_births.push((a, b));
+                self.humans.kcal[a] -= 260.0;
+                self.humans.kcal[b] -= 220.0;
+            }
+        }
+
+        // Spawn children after peer iteration so indices remain stable during loop
+        for (pa, pb) in pending_births {
+            let next_num = self.humans.len() + 1;
+            let name = format!("{} III", FIRST_NAMES[next_num % FIRST_NAMES.len()]);
+            let r = self.humans.r[pa];
+            let c = self.humans.c[pa];
+            let camp_id = self.humans.camp_id[pa];
+            let faction_idx = self.humans.faction_idx[pa];
+            let story = self.culture.stories[camp_id % self.culture.stories.len()].clone();
+
+            let child_id = self.humans.spawn(
+                &mut self.rng,
+                name,
+                r,
+                c,
+                camp_id,
+                faction_idx,
+                Some((pa, pb)),
+                story,
+            );
+            let child_idx = self.humans.len() - 1;
+            self.humans.births += 1;
+
+            let id_pa = self.humans.ids[pa];
+            let id_pb = self.humans.ids[pb];
+            self.humans.children_ids[pa].push(child_id);
+            self.humans.children_ids[pb].push(child_id);
+
+            self.humans.ensure_bond(pa, child_id, true).kin = true;
+            self.humans.ensure_bond(child_idx, id_pa, true).kin = true;
+            self.humans.ensure_bond(pb, child_id, true).kin = true;
+            self.humans.ensure_bond(child_idx, id_pb, true).kin = true;
+
+            let siblings: Vec<u32> = self.humans.children_ids[pa]
+                .iter()
+                .copied()
+                .filter(|&sid| sid != child_id)
+                .collect();
+            for sib_id in siblings {
+                if let Some(sib_idx) = self.humans.index_of(sib_id) {
+                    self.humans.ensure_bond(sib_idx, child_id, true).kin = true;
+                    self.humans.ensure_bond(child_idx, sib_id, true).kin = true;
+                }
+            }
+        }
+    }
+
+    pub fn evaluate_leadership_and_faith(&mut self) {
+        if self.humans.is_empty() {
+            return;
+        }
+        let mut piety_sum = 0_u32;
+        let mut axis_sums = [0_i32; 9];
+        let mut best_shaman_id = self.humans.ids[0];
+        let mut best_shaman_score = -1.0_f32;
+        let mut best_elder_id = self.humans.ids[0];
+        let mut best_elder_score = -1.0_f32;
+
+        for i in 0..self.humans.len() {
+            let p = self.humans.piety[i] as f32;
+            let v = self.humans.iq[i].v as f32;
+            let age = self.humans.age_years[i] as f32;
+            let rep = self.humans.reputation[i] as f32;
+
+            piety_sum += self.humans.piety[i] as u32;
+
+            let shaman_score = p * 0.7 + v * 0.3;
+            if shaman_score > best_shaman_score {
+                best_shaman_score = shaman_score;
+                best_shaman_id = self.humans.ids[i];
+            }
+
+            let elder_score = age * 0.5 + rep * 0.5 + v * 0.25;
+            if elder_score > best_elder_score {
+                best_elder_score = elder_score;
+                best_elder_id = self.humans.ids[i];
+            }
+
+            for axis in MoralAxis::ALL {
+                axis_sums[axis as usize] += self.humans.morals[i].get(axis) as i32;
+            }
+        }
+
+        let n = self.humans.len() as i32;
+        self.culture.shaman_id = Some(best_shaman_id);
+        self.culture.elder_id = Some(best_elder_id);
+        self.culture.mean_piety = (piety_sum as i32 / n) as u8;
+        for (slot, sum) in self.culture.axis_averages.iter_mut().zip(axis_sums) {
+            *slot = (sum / n) as i16;
+        }
+    }
+
+    pub fn hold_sacred_rite(&mut self) {
+        for i in 0..self.humans.len() {
+            self.humans.piety[i] = self.humans.piety[i].saturating_add(12).min(100);
+            self.humans.morals[i].adjust(MoralAxis::Sacrilege, -14);
+            self.humans.morals[i].adjust(MoralAxis::Wrath, -8);
+            self.humans.reputation[i] = self.humans.reputation[i].saturating_add(4).min(100);
+        }
+        self.evaluate_leadership_and_faith();
+    }
+
+    pub fn hold_elder_council(&mut self) {
+        let keys: Vec<(usize, usize)> = self.culture.camp_diplomacy.keys().copied().collect();
+        for k in keys {
+            if let Some(val) = self.culture.camp_diplomacy.get_mut(&k) {
+                *val = (*val + 15.0).clamp(0.0, 100.0);
+            }
+        }
+        for i in 0..self.humans.len() {
+            self.humans.morals[i].adjust(MoralAxis::Wrath, -12);
+            self.humans.morals[i].adjust(MoralAxis::Pride, -10);
+            for bond in self.humans.bonds[i].values_mut() {
+                if bond.rival {
+                    bond.trust = (bond.trust + 18.0).clamp(0.0, 100.0);
+                    if bond.trust >= 40.0 {
+                        bond.rival = false;
+                    }
+                }
+            }
+        }
+        self.culture.adjust_camp_relation(0, 1, 0.0);
+    }
+}
