@@ -1,4 +1,4 @@
-use crate::collapse::{CollapseCause, WorldHistoryEntry};
+use crate::collapse::{CampGovernance, CollapseCause, GovernanceForm, WorldHistoryEntry};
 use crate::grid::{FastRng, StructureKind, WorldGrid, COLS, ROWS};
 use crate::social::{
     CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, MoralAxis, MoralProfile,
@@ -374,6 +374,7 @@ pub struct Simulation {
     pub starvation_hours: Vec<u32>,
     pub depletion_hours: Vec<u32>,
     pub deaths: Vec<DeathEntry>,
+    pub camp_governance: Vec<CampGovernance>,
 }
 
 impl Simulation {
@@ -490,8 +491,17 @@ impl Simulation {
             starvation_hours: vec![0; camp_count],
             depletion_hours: vec![0; camp_count],
             deaths: Vec::new(),
+            camp_governance: (0..camp_count)
+                .map(|_| CampGovernance {
+                    form: GovernanceForm::HouseholdAutonomy,
+                    legitimacy: 60.0,
+                    holder: None,
+                    crisis_hours: 0,
+                })
+                .collect(),
         };
         sim.evaluate_leadership_and_faith();
+        sim.evaluate_governance();
         sim
     }
 
@@ -526,6 +536,7 @@ impl Simulation {
         // Stage 6: Fauna, Faith, Governance & Historical Era Evaluation
         self.fauna.step_all(&mut self.rng, &self.grid);
         self.evaluate_leadership_and_faith();
+        self.evaluate_governance();
         self.culture.evaluate_era(
             &self.discovery,
             self.humans.len(),

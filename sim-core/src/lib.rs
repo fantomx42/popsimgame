@@ -4,7 +4,8 @@ pub mod sim;
 pub mod social;
 
 pub use collapse::{
-    CollapseCause, WorldHistoryEntry, DEPLETION_LIMIT_HOURS, RESOURCE_DEPLETION_RADIUS,
+    CampGovernance, CollapseCause, GovernanceForm, WorldHistoryEntry, DEPLETION_LIMIT_HOURS,
+    LEGITIMACY_CRISIS_THRESHOLD, LEGITIMACY_MAX, RESOURCE_DEPLETION_RADIUS,
     STARVATION_KCAL_THRESHOLD, STARVATION_LIMIT_HOURS,
 };
 pub use grid::{
