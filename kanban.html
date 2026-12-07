@@ -90,8 +90,8 @@ const SEED = {
   columns: [
     { id:"backlog", title:"Backlog", cards:[
       { id:uuid(), title:"1 · Emergent collapse mechanisms",
-        detail:"Starvation, war, disease, migration, resource depletion — the key open question (goals.md). Plan doc: .hermes/plans/2026-12-03_220718-collapse-mechanisms.md\nTouches: sim-core/src/sim.rs, grid.rs, social.rs",
-        tags:["sim-core","P0"] },
+        detail:"Rescoped 2026-12-07: governance-buffered collapse. Stressors (depletion, war, disease, migration) only collapse a camp when governance fails — well-governed populations survive. Multiple endogenous governance forms (elder council, shaman-theocracy, war chief, camp confederation, household autonomy) with legitimacy meters and crisis-driven transitions. Acceptance: dual-run — same stressor seed, divergent outcomes by governance form. Template: starvation-death mechanic (commit 7918cac); collapse.rs already has CollapseCause/WorldHistoryEntry/evaluate_collapse. Phases: P0.0 governance-v2 → P0.6 dual acceptance test.\nOld plan doc .hermes/plans/2026-12-03_220718-collapse-mechanisms.md is superseded (starvation+depletion only).\nTouches: sim-core/src/sim.rs, collapse.rs, social.rs, tools/src/report.rs",
+        tags:["sim-core","P0","governance"] },
       { id:uuid(), title:"2 · Ruins of collapsed societies",
         detail:"Physical, visible on the map.\nTouches: sim-core/src/grid.rs, social.rs, render/src/main.rs, tools/src/report.rs",
         tags:["sim-core","render","tools","P1"] },
