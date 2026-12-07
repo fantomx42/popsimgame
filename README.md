@@ -88,7 +88,7 @@ cargo run --release -p tools -- --trace --years 1
 └── tools/              # Headless verification CLI + integration tests
 ```
 
-The simulation is split deliberately: `sim-core` holds the pure, deterministic world model and knows nothing about graphics; `render` is the desktop frontend over that model; `tools` is a headless runner and invariant checker over the same core. See [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md) for the full architecture overview.
+The simulation is split deliberately: `sim-core` holds the pure, deterministic world model and knows nothing about graphics; `render` is the desktop frontend over that model; `tools` is a headless runner and invariant checker over the same core. See [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md) for the full architecture overview, [`MIGRATION.md`](MIGRATION.md) for how this workspace evolved from the original single-file HTML prototype, and [`simgame-architecture.svg`](simgame-architecture.svg) for the architecture diagram.
 
 ## Development
 
