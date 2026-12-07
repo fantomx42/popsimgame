@@ -84,7 +84,7 @@
 </dialog>
 
 <script>
-const LS_KEY = "popsimgame-kanban-v1";
+const LS_KEY = "popsimgame-kanban-v2";
 
 const SEED = {
   columns: [
@@ -114,14 +114,7 @@ const SEED = {
         detail:"\u201c201,600-Cell Neolithic to Iron Age Simulation\u201d PDF + MIGRATION.md (HTML prototype → Rust workspace mapping). Reference only — not a task.",
         tags:["reference"] },
     ]},
-    { id:"wip", title:"In progress", cards:[
-      { id:uuid(), title:"Starvation-death mechanic (sim-core)",
-        detail:"WIP uncommitted in sim-core/src/sim.rs: DeathCause, DeathEntry, Disease, pub deaths, alive[] — but nothing kills anyone yet; human_dies_of_starvation fails.\nSpec: ~/death-mechanic-brief.md\nPlan: add health: Vec<f32> + disease: Vec<Option<Disease>>, drain 1.5/h while kcal<800, kill + record DeathEntry at health<=0. Starvation only.\nGate: fmt --check, clippy, test --workspace (21 tests).",
-        tags:["sim-core","P0","spec:death-brief"] },
-      { id:uuid(), title:"Clean stale notes (README / IDEAS.md)",
-        detail:"TODO.md \u201cIn work\u201d: README.md edit + stale \u201cuncommitted\u201d note in IDEAS.md. Verify against git status instead of assuming.",
-        tags:["docs"] },
-    ]},
+    { id:"wip", title:"In progress", cards:[] },
     { id:"review", title:"Review / verify", cards:[] },
     { id:"done", title:"Done", cards:[
       { id:uuid(), title:"Deterministic seeded world", detail:"Same seed → same world (FastRng).", tags:["sim-core"] },
@@ -139,6 +132,12 @@ const SEED = {
         detail:"--seed, --years, --trace, --json, --out; 1-year + spacing check; exit codes 0/1/2.", tags:["tools"] },
       { id:uuid(), title:"render desktop frontend",
         detail:"winit + Vulkan + egui — live map, layers, tabbed inspector.", tags:["render"] },
+      { id:uuid(), title:"Starvation-death mechanic (sim-core)",
+        detail:"Commit 7918cac. Reviewed: health drain 1.5/h below 800 kcal, DeathEntry(Starvation) log with single-record guard, human_dies_of_starvation passes. Gate green: fmt --check, clippy (4 pre-existing render warnings), 20 workspace tests.\n[done] 2026-12-07",
+        tags:["sim-core","P0","spec:death-brief"] },
+      { id:uuid(), title:"Clean stale notes (README / IDEAS.md)",
+        detail:"Commit 352acb2. Reviewed: TODO.md In-work entries resolved, README test counts + tools example output synced, stale uncommitted note in IDEAS.md removed; verified against git status/log.\n[done] 2026-12-07",
+        tags:["docs"] },
     ]},
   ]
 };
