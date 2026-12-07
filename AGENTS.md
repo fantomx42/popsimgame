@@ -73,6 +73,14 @@ ruins/world-history features) — prefer this file.
 ## Build & Test Commands
 
 ```bash
+# Format check / apply (rust-toolchain.toml pins stable + rustfmt/clippy/rust-analyzer;
+# rustfmt.toml pins edition 2021)
+cargo fmt --check          # verify formatting
+cargo fmt                  # apply formatting
+
+# Lints (default clippy level)
+cargo clippy --workspace
+
 # All tests (workspace)
 cargo test --workspace
 

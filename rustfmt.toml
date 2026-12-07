@@ -1,0 +1,3 @@
+# rustfmt configuration for the popsimgame workspace.
+# Keep defaults; this only pins the edition to match the workspace.
+edition = "2021"
