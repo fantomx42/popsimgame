@@ -24,11 +24,12 @@
 - [x] Structures: hearth pits, shelters, cisterns, millet plots, standing stones, kilns — with spacing invariant checked by `tools`
 - [x] `tools` headless CLI: `--seed`, `--years`, `--trace`, `--json`, `--out`, 1-year + spacing check, exit codes 0/1/2
 - [x] `render` desktop frontend (winit + Vulkan + egui) — live map, layers, tabbed inspector
-- [x] 12 workspace tests; release build with LTO
+- [x] Starvation-death mechanic — health drain below 800 kcal, death log, camp-collapse world history + ruins in `tools` report
+- [x] 20 workspace tests; release build with LTO
 
 ## In work
 
-- README.md edit — stale note in `IDEAS.md` (says "uncommitted"); `git status` is currently clean, so this is done or the note is out of date. Verify and clean up the note rather than assume.
+- (none — all committed work lives in Done)
 
 ## Not started (priority order — see "Suggested order" below)
 

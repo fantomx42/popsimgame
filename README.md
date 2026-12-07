@@ -25,7 +25,7 @@ cargo run --release -p render
 ## What the simulation models
 
 - **World grid** — SoA terrain (360×560 macro-cells), parallel atmosphere, 8×8 bitmask paths, O(1) structure grid.
-- **Humans** — dense SoA population with physiology, crafting and kinship; 6-stage hourly tick loop.
+- **Humans** — dense SoA population with physiology, crafting, kinship and a starvation-death mechanic (health drain below 800 kcal, death log); 6-stage hourly tick loop.
 - **Wild fauna** — dense SoA wild fauna layer.
 - **Culture** — 4-factor IQ profiles, 9-axis morality, religion (faith traditions), bitmask discovery state, historical eras, lore and milestones.
 - **Structures** — hearth pits, shelters, cisterns, millet plots, standing stones, kilns — with a spacing invariant enforced by `tools`.
@@ -33,20 +33,34 @@ cargo run --release -p render
 ## Verifying it works
 
 ```bash
-cargo test --workspace                  # 13 tests across the workspace
+cargo test --workspace                  # 20 tests across the workspace
 cargo run --release -p tools            # 1-year run + spacing check
 ```
 
-Example output (seed 42, 1 year):
+Example output (seed 42, 1 year; long sections abbreviated):
 
 ```text
-Simulated 366 days (8760 hours) in 0.63s (13899 ticks/sec)
-Era: Bronze Age (~4,200 BP) | Pop: 84 (Births: 36, Marriages: 23, Quarrels: 40144)
-Structures: 27 | Footpaths: 368 | Tracks: 1011 | Stone Roads: 0
-Mean piety: 61 | Mean diplomacy: 74
+Simulated 366 days (8760 hours) in 0.76s (11478 ticks/sec)
+Era: Bronze Age (~4,200 BP) | Pop: 84 (Births: 36, Marriages: 22, Quarrels: 39391)
+Structures: 13 | Footpaths: 293 | Tracks: 385 | Stone Roads: 0
+Mean piety: 59 | Mean diplomacy: 74
 
 Violations (0):
   (none)
+
+World history (3 entries):
+  day 13, hour 8 — Camp 2 collapsed: Starvation
+  day 15, hour 7 — Camp 0 collapsed: Starvation
+  day 16, hour 3 — Camp 4 collapsed: Starvation
+
+Ruins (6 remaining):
+  Camp 2 — Cob & Hearth Pit at (241, 303), collapsed day 13, integrity 52%
+  …
+
+Timeline (8725 events):
+  day 1, hour 7 — Marriage
+  …
+  ... (+8705 more events — full timeline in --json)
 ```
 
 `tools` exits with code `0` when the run is clean, `1` if structure-spacing violations are detected, `2` on bad arguments or a write failure.

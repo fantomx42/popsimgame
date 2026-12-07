@@ -16,10 +16,11 @@ knowledge that fades. Time unbounded. Win = the story + the insight.
 - Structures: hearth pits, shelters, cisterns, millet plots, standing stones, kilns — with spacing invariant checked by `tools`
 - `tools` headless CLI: `--seed`, `--years`, `--trace`, `--json`, `--out`, 1-year + spacing check, exit codes 0/1/2
 - `render` desktop frontend (winit + Vulkan + egui) — live map, layers, tabbed inspector
-- 12 workspace tests; release build with LTO
+- Starvation-death mechanic: health drains 1.5/h while kcal < 800; death log with causes; camp-collapse world history + ruins in `tools` report
+- 20 workspace tests; release build with LTO
 
 ## In work
-- README.md edit (uncommitted)
+- (none)
 
 ## Not started
 - Emergent collapse mechanisms (starvation, war, disease, migration, resource depletion, …) — the key open question
