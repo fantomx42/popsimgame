@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>popsimgame Architecture Diagram</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'JetBrains Mono', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #22d3ee; border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; }
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+    svg { width: 100%; min-width: 900px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 2rem; }
+    .card { background: rgba(15, 23, 42, 0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; }
+    .card li { margin-bottom: 0.375rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>popsimgame Architecture</h1>
+      </div>
+      <p class="subtitle">Deterministic seeded early-human population sim — 3-crate workspace (edition 2021)</p>
+    </div>
+
+    <!-- Main Diagram -->
+    <div class="diagram-container">
+      <svg viewBox="0 0 1200 780" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+          </marker>
+          <marker id="arrowhead-green" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#34d399" />
+          </marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+
+        <!-- Background Grid -->
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <!-- ================================================================
+             ARROWS (drawn early, behind component boxes)
+             ================================================================ -->
+
+        <!-- render -> sim-core -->
+        <line x1="660" y1="175" x2="624" y2="175" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="642" y="166" fill="#94a3b8" font-size="8" text-anchor="middle">path dep</text>
+
+        <!-- tools -> sim-core -->
+        <line x1="660" y1="505" x2="624" y2="505" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="642" y="496" fill="#94a3b8" font-size="8" text-anchor="middle">path dep</text>
+
+        <!-- tools main.rs -> report.rs -->
+        <line x1="895" y1="490" x2="922" y2="490" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="908" y="480" fill="#94a3b8" font-size="7" text-anchor="middle">report</text>
+
+        <!-- sim.rs -> social.rs (internal) -->
+        <line x1="465" y1="250" x2="465" y2="240" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-green)"/>
+
+        <!-- sim.rs -> grid.rs (internal, routed through the column gap) -->
+        <path d="M 330 305 L 320 305 L 320 175 L 313 175" fill="none" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-green)"/>
+
+        <!-- sim.rs -> collapse.rs (internal) -->
+        <line x1="330" y1="325" x2="313" y2="325" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-green)"/>
+
+        <!-- sim.rs -> 6-stage strip -->
+        <line x1="465" y1="360" x2="465" y2="376" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-green)"/>
+        <text x="478" y="372" fill="#94a3b8" font-size="8">step_hour()</text>
+
+        <!-- ================================================================
+             BOUNDARIES
+             ================================================================ -->
+
+        <!-- sim-core boundary (backend) -->
+        <rect x="20" y="40" width="600" height="620" rx="12" fill="rgba(6, 78, 59, 0.08)" stroke="#34d399" stroke-width="1.5" stroke-dasharray="8,4"/>
+        <text x="36" y="62" fill="#34d399" font-size="11" font-weight="600">sim-core</text>
+        <text x="36" y="78" fill="#94a3b8" font-size="8">pure deterministic sim — zero graphics deps · rayon</text>
+
+        <!-- render boundary (frontend) -->
+        <rect x="660" y="40" width="520" height="270" rx="12" fill="rgba(8, 51, 68, 0.08)" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="8,4"/>
+        <text x="676" y="62" fill="#22d3ee" font-size="11" font-weight="600">render</text>
+        <text x="676" y="78" fill="#94a3b8" font-size="8">native desktop frontend — winit + Vulkan (ash) + egui</text>
+
+        <!-- tools boundary (CLI) -->
+        <rect x="660" y="350" width="520" height="310" rx="12" fill="rgba(120, 53, 15, 0.08)" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="8,4"/>
+        <text x="676" y="372" fill="#fbbf24" font-size="11" font-weight="600">tools</text>
+        <text x="676" y="388" fill="#94a3b8" font-size="8">headless CLI — verification · benchmarking · JSON reports</text>
+
+        <!-- ================================================================
+             SIM-CORE INTERIOR
+             ================================================================ -->
+
+        <!-- lib.rs re-export strip -->
+        <rect x="40" y="92" width="560" height="34" rx="6" fill="#0f172a"/>
+        <rect x="40" y="92" width="560" height="34" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="320" y="106" fill="white" font-size="9" font-weight="600" text-anchor="middle">lib.rs</text>
+        <text x="320" y="120" fill="#94a3b8" font-size="8" text-anchor="middle">public re-exports: grid · sim · social · collapse</text>
+
+        <!-- grid.rs -->
+        <rect x="40" y="138" width="270" height="102" rx="6" fill="#0f172a"/>
+        <rect x="40" y="138" width="270" height="102" rx="6" fill="rgba(76, 29, 149, 0.35)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="175" y="156" fill="white" font-size="10" font-weight="600" text-anchor="middle">grid.rs</text>
+        <text x="175" y="172" fill="#94a3b8" font-size="8" text-anchor="middle">WorldGrid — SoA terrain (360×560)</text>
+        <text x="175" y="186" fill="#94a3b8" font-size="8" text-anchor="middle">~12.9M 1m cells · 201,600 macro cells</text>
+        <text x="175" y="200" fill="#94a3b8" font-size="8" text-anchor="middle">parallel atmosphere · 8×8 paths</text>
+        <text x="175" y="214" fill="#94a3b8" font-size="8" text-anchor="middle">Ruins · FastRng · ResourceTotals</text>
+
+        <!-- social.rs -->
+        <rect x="330" y="138" width="270" height="102" rx="6" fill="#0f172a"/>
+        <rect x="330" y="138" width="270" height="102" rx="6" fill="rgba(8, 51, 68, 0.35)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="465" y="156" fill="white" font-size="10" font-weight="600" text-anchor="middle">social.rs</text>
+        <text x="465" y="172" fill="#94a3b8" font-size="8" text-anchor="middle">CultureAndPolitics</text>
+        <text x="465" y="186" fill="#94a3b8" font-size="8" text-anchor="middle">HistoricalEra · MILESTONES (8)</text>
+        <text x="465" y="200" fill="#94a3b8" font-size="8" text-anchor="middle">DiscoveryState · CognitiveProfile (IQ)</text>
+        <text x="465" y="214" fill="#94a3b8" font-size="8" text-anchor="middle">FaithTradition · MoralAxis (9)</text>
+
+        <!-- collapse.rs -->
+        <rect x="40" y="256" width="270" height="104" rx="6" fill="#0f172a"/>
+        <rect x="40" y="256" width="270" height="104" rx="6" fill="rgba(136, 19, 55, 0.35)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="175" y="274" fill="white" font-size="10" font-weight="600" text-anchor="middle">collapse.rs</text>
+        <text x="175" y="290" fill="#94a3b8" font-size="8" text-anchor="middle">starvation &amp; resource depletion</text>
+        <text x="175" y="304" fill="#94a3b8" font-size="8" text-anchor="middle">500 kcal / 240h · radius 10 / 240h</text>
+        <text x="175" y="318" fill="#94a3b8" font-size="8" text-anchor="middle">CollapseCause · WorldHistoryEntry</text>
+        <text x="175" y="332" fill="#94a3b8" font-size="8" text-anchor="middle">append-only world history log</text>
+
+        <!-- sim.rs -->
+        <rect x="330" y="256" width="270" height="104" rx="6" fill="#0f172a"/>
+        <rect x="330" y="256" width="270" height="104" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="465" y="274" fill="white" font-size="10" font-weight="600" text-anchor="middle">sim.rs</text>
+        <text x="465" y="290" fill="#94a3b8" font-size="8" text-anchor="middle">Simulation · step_hour()</text>
+        <text x="465" y="304" fill="#94a3b8" font-size="8" text-anchor="middle">HumanPopulation · WildFauna</text>
+        <text x="465" y="318" fill="#94a3b8" font-size="8" text-anchor="middle">FoundingCamp · ClanFaction (5)</text>
+        <text x="465" y="332" fill="#94a3b8" font-size="8" text-anchor="middle">Inventory · Gear · ActionKind</text>
+
+        <!-- 6-stage tick strip -->
+        <rect x="40" y="378" width="560" height="272" rx="8" fill="#0f172a"/>
+        <rect x="40" y="378" width="560" height="272" rx="8" fill="rgba(6, 78, 59, 0.15)" stroke="#34d399" stroke-width="1.25"/>
+        <text x="320" y="398" fill="#34d399" font-size="9" font-weight="600" text-anchor="middle">6-STAGE HOURLY TICK — step_hour()</text>
+
+        <!-- stage chips row 1 -->
+        <g>
+          <rect x="55" y="412" width="170" height="98" rx="6" fill="#0f172a"/>
+          <rect x="55" y="412" width="170" height="98" rx="6" fill="rgba(8, 51, 68, 0.35)" stroke="#22d3ee" stroke-width="1.25"/>
+          <text x="140" y="430" fill="#22d3ee" font-size="8" font-weight="700" text-anchor="middle">STAGE 1</text>
+          <text x="140" y="448" fill="white" font-size="8" text-anchor="middle">Atmosphere &amp; Hydrology</text>
+          <text x="140" y="462" fill="#94a3b8" font-size="7" text-anchor="middle">parallel over</text>
+          <text x="140" y="474" fill="#94a3b8" font-size="7" text-anchor="middle">201,600 cells</text>
+        </g>
+        <g>
+          <rect x="235" y="412" width="170" height="98" rx="6" fill="#0f172a"/>
+          <rect x="235" y="412" width="170" height="98" rx="6" fill="rgba(8, 51, 68, 0.35)" stroke="#22d3ee" stroke-width="1.25"/>
+          <text x="320" y="430" fill="#22d3ee" font-size="8" font-weight="700" text-anchor="middle">STAGE 2</text>
+          <text x="320" y="448" fill="white" font-size="8" text-anchor="middle">Movement &amp; Path Wear</text>
+          <text x="320" y="462" fill="#94a3b8" font-size="7" text-anchor="middle">8×8 sub-cell</text>
+          <text x="320" y="474" fill="#94a3b8" font-size="7" text-anchor="middle">path bitmasks</text>
+        </g>
+        <g>
+          <rect x="415" y="412" width="170" height="98" rx="6" fill="#0f172a"/>
+          <rect x="415" y="412" width="170" height="98" rx="6" fill="rgba(8, 51, 68, 0.35)" stroke="#22d3ee" stroke-width="1.25"/>
+          <text x="500" y="430" fill="#22d3ee" font-size="8" font-weight="700" text-anchor="middle">STAGE 3</text>
+          <text x="500" y="448" fill="white" font-size="8" text-anchor="middle">Physiology &amp; Sustenance</text>
+          <text x="500" y="462" fill="#94a3b8" font-size="7" text-anchor="middle">embodied</text>
+          <text x="500" y="474" fill="#94a3b8" font-size="7" text-anchor="middle">kcal / gear</text>
+        </g>
+        <!-- stage chips row 2 -->
+        <g>
+          <rect x="55" y="522" width="170" height="98" rx="6" fill="#0f172a"/>
+          <rect x="55" y="522" width="170" height="98" rx="6" fill="rgba(8, 51, 68, 0.35)" stroke="#22d3ee" stroke-width="1.25"/>
+          <text x="140" y="540" fill="#22d3ee" font-size="8" font-weight="700" text-anchor="middle">STAGE 4</text>
+          <text x="140" y="558" fill="white" font-size="8" text-anchor="middle">Discovery · Crafting</text>
+          <text x="140" y="572" fill="#94a3b8" font-size="7" text-anchor="middle">gathering · spaced</text>
+          <text x="140" y="584" fill="#94a3b8" font-size="7" text-anchor="middle">village construction</text>
+        </g>
+        <g>
+          <rect x="235" y="522" width="170" height="98" rx="6" fill="#0f172a"/>
+          <rect x="235" y="522" width="170" height="98" rx="6" fill="rgba(8, 51, 68, 0.35)" stroke="#22d3ee" stroke-width="1.25"/>
+          <text x="320" y="540" fill="#22d3ee" font-size="8" font-weight="700" text-anchor="middle">STAGE 5</text>
+          <text x="320" y="558" fill="white" font-size="8" text-anchor="middle">Social &amp; Kinship</text>
+          <text x="320" y="572" fill="#94a3b8" font-size="7" text-anchor="middle">memory · barter · lore</text>
+          <text x="320" y="584" fill="#94a3b8" font-size="7" text-anchor="middle">courtship · childbirth</text>
+        </g>
+        <g>
+          <rect x="415" y="522" width="170" height="98" rx="6" fill="#0f172a"/>
+          <rect x="415" y="522" width="170" height="98" rx="6" fill="rgba(8, 51, 68, 0.35)" stroke="#22d3ee" stroke-width="1.25"/>
+          <text x="500" y="540" fill="#22d3ee" font-size="8" font-weight="700" text-anchor="middle">STAGE 6</text>
+          <text x="500" y="558" fill="white" font-size="8" text-anchor="middle">Fauna · Faith · Era</text>
+          <text x="500" y="572" fill="#94a3b8" font-size="7" text-anchor="middle">collapse · ruins decay</text>
+          <text x="500" y="584" fill="#94a3b8" font-size="7" text-anchor="middle">(post-stage 7)</text>
+        </g>
+
+        <!-- ================================================================
+             RENDER INTERIOR
+             ================================================================ -->
+
+        <rect x="685" y="96" width="470" height="190" rx="6" fill="#0f172a"/>
+        <rect x="685" y="96" width="470" height="190" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="920" y="116" fill="white" font-size="11" font-weight="600" text-anchor="middle">render/src/main.rs</text>
+        <text x="920" y="134" fill="#94a3b8" font-size="8" text-anchor="middle">VulkanApp · VkState — dynamic-rendering swapchain</text>
+        <text x="920" y="158" fill="#94a3b8" font-size="8" text-anchor="middle">MapLayer: Main · ClanBonds · Religion · PathsRoads · Resources · Elevation</text>
+        <text x="920" y="182" fill="#94a3b8" font-size="8" text-anchor="middle">InspectorTab: Biomes · FaithClan · MindEra · Craft · Build · Inspect</text>
+        <text x="920" y="206" fill="#94a3b8" font-size="8" text-anchor="middle">pre-baked topography texture · egui UI</text>
+        <text x="920" y="238" fill="#22d3ee" font-size="8" text-anchor="middle">winit 0.30 · ash 0.38 · egui 0.29 · egui-ash-renderer</text>
+
+        <!-- ================================================================
+             TOOLS INTERIOR
+             ================================================================ -->
+
+        <rect x="685" y="412" width="210" height="128" rx="6" fill="#0f172a"/>
+        <rect x="685" y="412" width="210" height="128" rx="6" fill="rgba(120, 53, 15, 0.35)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="790" y="432" fill="white" font-size="10" font-weight="600" text-anchor="middle">tools/src/main.rs</text>
+        <text x="790" y="450" fill="#94a3b8" font-size="8" text-anchor="middle">CLI arg parsing</text>
+        <text x="790" y="464" fill="#94a3b8" font-size="7" text-anchor="middle">--seed --years --trace</text>
+        <text x="790" y="477" fill="#94a3b8" font-size="7" text-anchor="middle">--json --out --help</text>
+        <text x="790" y="494" fill="#94a3b8" font-size="7" text-anchor="middle">exit 0 clean · 1 spacing violations</text>
+        <text x="790" y="507" fill="#94a3b8" font-size="7" text-anchor="middle">2 bad args / write failure</text>
+
+        <rect x="925" y="412" width="215" height="128" rx="6" fill="#0f172a"/>
+        <rect x="925" y="412" width="215" height="128" rx="6" fill="rgba(76, 29, 149, 0.35)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="1032" y="432" fill="white" font-size="10" font-weight="600" text-anchor="middle">tools/src/report.rs</text>
+        <text x="1032" y="450" fill="#94a3b8" font-size="7" text-anchor="middle">TickSnapshot · diff()</text>
+        <text x="1032" y="463" fill="#94a3b8" font-size="7" text-anchor="middle">TimelineEvent · SpacingViolation</text>
+        <text x="1032" y="476" fill="#94a3b8" font-size="7" text-anchor="middle">check_new_structures()</text>
+        <text x="1032" y="489" fill="#94a3b8" font-size="7" text-anchor="middle">RunReport::to_json / to_human</text>
+        <text x="1032" y="506" fill="#94a3b8" font-size="7" text-anchor="middle">8 #[test]s</text>
+
+        <!-- tests box -->
+        <rect x="685" y="556" width="455" height="64" rx="6" fill="#0f172a"/>
+        <rect x="685" y="556" width="455" height="64" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="912" y="578" fill="white" font-size="9" font-weight="600" text-anchor="middle">tools/tests/cli.rs</text>
+        <text x="912" y="594" fill="#94a3b8" font-size="7" text-anchor="middle">integration tests — default run exits 0 · --json via python3 json.tool</text>
+        <text x="912" y="608" fill="#94a3b8" font-size="7" text-anchor="middle">4 #[test]s</text>
+
+        <!-- ================================================================
+             LEGEND (below all boundaries)
+             ================================================================ -->
+        <text x="40" y="716" fill="white" font-size="10" font-weight="600">Legend</text>
+
+        <rect x="40" y="728" width="16" height="10" rx="2" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1"/>
+        <text x="62" y="737" fill="#94a3b8" font-size="8">Frontend / module</text>
+
+        <rect x="180" y="728" width="16" height="10" rx="2" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
+        <text x="202" y="737" fill="#94a3b8" font-size="8">Backend / sim-core</text>
+
+        <rect x="330" y="728" width="16" height="10" rx="2" fill="rgba(120, 53, 15, 0.35)" stroke="#fbbf24" stroke-width="1"/>
+        <text x="352" y="737" fill="#94a3b8" font-size="8">CLI / headless tool</text>
+
+        <rect x="470" y="728" width="16" height="10" rx="2" fill="rgba(76, 29, 149, 0.35)" stroke="#a78bfa" stroke-width="1"/>
+        <text x="492" y="737" fill="#94a3b8" font-size="8">Data / grid</text>
+
+        <rect x="590" y="728" width="16" height="10" rx="2" fill="rgba(136, 19, 55, 0.35)" stroke="#fb7185" stroke-width="1"/>
+        <text x="612" y="737" fill="#94a3b8" font-size="8">Collapse</text>
+
+        <line x1="700" y1="733" x2="716" y2="733" stroke="#34d399" stroke-width="1.5"/>
+        <text x="722" y="737" fill="#94a3b8" font-size="8">internal call</text>
+
+        <line x1="820" y1="733" x2="836" y2="733" stroke="#64748b" stroke-width="1.5"/>
+        <text x="842" y="737" fill="#94a3b8" font-size="8">cross-crate dependency</text>
+      </svg>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>Workspace — 3 crates</h3>
+        </div>
+        <ul>
+          <li>• sim-core — pure deterministic sim (zero graphics)</li>
+          <li>• render — native desktop frontend (winit + Vulkan + egui)</li>
+          <li>• tools — headless CLI (path dep on sim-core)</li>
+          <li>• edition 2021 · resolver 2 · v0.1.0 · LTO-thin release</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>sim-core — the core</h3>
+        </div>
+        <ul>
+          <li>• SoA world grid: 360×560 macro cells (~12.9M 1m cells)</li>
+          <li>• 6-stage hourly tick (step_hour): atmosphere → ruins decay</li>
+          <li>• Modules: grid / sim / social / collapse, re-exported via lib.rs</li>
+          <li>• rayon-parallel atmosphere · FastRng · determinism by seed</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot amber"></div>
+          <h3>render + tools</h3>
+        </div>
+        <ul>
+          <li>• render: VulkanApp/VkState, MapLayer (6 views), InspectorTab (6 tabs)</li>
+          <li>• tools: CLI args → RunReport::to_json/to_human, exit codes 0/1/2</li>
+          <li>• 13 #[test]s across sim-core, report.rs and cli.rs</li>
+          <li>• Same seed → same world</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <p class="footer">popsimgame • workspace of 3 crates • deterministic seeded sim • 360×560 macro-cell world</p>
+  </div>
+</body>
+</html>

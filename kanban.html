@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>popsimgame — kanban</title>
+<style>
+  :root{
+    --bg:#12141a; --panel:#1b1e27; --panel2:#232733; --line:#313747;
+    --text:#e8ebf2; --muted:#9aa3b5; --accent:#5b9bd5; --good:#5cb87a;
+    --warn:#d9a05b; --bad:#d06a6a;
+    font-size:15px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI",system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header h1{font-size:17px;margin:0;font-weight:600}
+  header h1 span{color:var(--muted);font-weight:400}
+  .spacer{flex:1}
+  button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+         border-radius:6px;padding:5px 12px;cursor:pointer;font-size:13px}
+  button:hover{border-color:var(--accent)}
+  #board{flex:1;display:flex;gap:12px;padding:12px;overflow-x:auto;align-items:flex-start}
+  .column{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+          min-width:270px;width:270px;display:flex;flex-direction:column;max-height:calc(100vh - 90px)}
+  .column.dragover{outline:2px dashed var(--accent);outline-offset:-2px}
+  .col-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;font-weight:600}
+  .col-head .count{font-size:12px;color:var(--muted);font-weight:400;background:var(--panel2);border-radius:10px;padding:1px 8px}
+  .col-body{padding:6px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:grab}
+  .card:hover{border-color:var(--accent)}
+  .card.dragging{opacity:.4}
+  .card .title{font-size:14px;font-weight:600;line-height:1.3}
+  .card .detail{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4;white-space:pre-wrap}
+  .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+  .tag{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--muted)}
+  .tag.crate{color:#9ecbff;border-color:#3d5a7d}
+  .tag.prio-high{color:#e8a3a3;border-color:#7d3d3d}
+  .tag.prio-med{color:#e8cba3;border-color:#7d6b3d}
+  .tag.prio-low{color:#a3e8c1;border-color:#3d7d5b}
+  .card .actions{display:flex;gap:6px;margin-top:7px}
+  .card .actions button{padding:1px 8px;font-size:11px}
+  .addcard{margin:0 6px 8px;padding:6px}
+  .addcard:hover{color:var(--accent)}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;
+         padding:16px;width:440px;max-width:92vw}
+  dialog::backdrop{background:rgba(0,0,0,.5)}
+  dialog h3{margin:0 0 10px;font-size:15px}
+  dialog label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+  dialog input,dialog textarea{width:100%;background:var(--bg);color:var(--text);
+         border:1px solid var(--line);border-radius:6px;padding:7px;font:inherit}
+  dialog textarea{min-height:110px;resize:vertical}
+  dialog .row{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+  .toast{position:fixed;bottom:16px;right:16px;background:var(--panel2);border:1px solid var(--line);
+         border-radius:8px;padding:8px 14px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+  .toast.show{opacity:1}
+  .hint{font-size:12px;color:var(--muted);padding:0 2px 8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>popsimgame <span>· kanban — 201,600-cell Neolithic→Iron Age sim</span></h1>
+  <div class="spacer"></div>
+  <button onclick="exportMd()" title="Download a markdown board you can paste into TODO.md">⬇ Export markdown</button>
+  <button onclick="resetBoard()" title="Restore the seed tasks from TODO.md / goals.md">↺ Reset</button>
+</header>
+
+<div id="board"></div>
+<div class="toast" id="toast"></div>
+
+<dialog id="dlg">
+  <h3 id="dlgTitle">Edit card</h3>
+  <label>Title</label>
+  <input id="fTitle">
+  <label>Details</label>
+  <textarea id="fDetail" placeholder="notes, spec pointers, files to touch…"></textarea>
+  <label>Tags (comma-separated, e.g. sim-core, P0, spec:death-brief)</label>
+  <input id="fTags">
+  <div class="row">
+    <button onclick="dlgClose()">Cancel</button>
+    <button onclick="dlgSave()" style="border-color:var(--accent)">Save</button>
+  </div>
+</dialog>
+
+<script>
+const LS_KEY = "popsimgame-kanban-v1";
+
+const SEED = {
+  columns: [
+    { id:"backlog", title:"Backlog", cards:[
+      { id:uuid(), title:"1 · Emergent collapse mechanisms",
+        detail:"Starvation, war, disease, migration, resource depletion — the key open question (goals.md). Plan doc: .hermes/plans/2026-12-03_220718-collapse-mechanisms.md\nTouches: sim-core/src/sim.rs, grid.rs, social.rs",
+        tags:["sim-core","P0"] },
+      { id:uuid(), title:"2 · Ruins of collapsed societies",
+        detail:"Physical, visible on the map.\nTouches: sim-core/src/grid.rs, social.rs, render/src/main.rs, tools/src/report.rs",
+        tags:["sim-core","render","tools","P1"] },
+      { id:uuid(), title:"3 · Cultural effects persist after collapse",
+        detail:"Traditions, taboos, folklore that outlive the fall.\nTouches: sim-core/src/social.rs",
+        tags:["sim-core","P1"] },
+      { id:uuid(), title:"4 · Knowledge fades over time",
+        detail:"Tech/skills decay; what is remembered vs forgotten.\nTouches: sim-core/src/social.rs, sim.rs",
+        tags:["sim-core","P2"] },
+      { id:uuid(), title:"5 · Small \u201cwhisper\u201d interventions",
+        detail:"Observer + tiny nudges, never omnipotence. Scope is an open question in goals.md.\nTouches: sim-core/src/sim.rs, render/src/main.rs, tools/src/main.rs",
+        tags:["sim-core","render","tools","P2"] },
+      { id:uuid(), title:"6 · Unbounded-time runs + performance",
+        detail:"Millennia-scale runs.\nTouches: sim-core/src/grid.rs, sim.rs, tools/src/main.rs, tools/src/report.rs",
+        tags:["sim-core","tools","P3"] },
+      { id:uuid(), title:"7 · Goal doc for player experience",
+        detail:"Touches: goals.md, README.md",
+        tags:["docs","P3"] },
+      { id:uuid(), title:"Ref · Original design doc",
+        detail:"\u201c201,600-Cell Neolithic to Iron Age Simulation\u201d PDF + MIGRATION.md (HTML prototype → Rust workspace mapping). Reference only — not a task.",
+        tags:["reference"] },
+    ]},
+    { id:"wip", title:"In progress", cards:[
+      { id:uuid(), title:"Starvation-death mechanic (sim-core)",
+        detail:"WIP uncommitted in sim-core/src/sim.rs: DeathCause, DeathEntry, Disease, pub deaths, alive[] — but nothing kills anyone yet; human_dies_of_starvation fails.\nSpec: ~/death-mechanic-brief.md\nPlan: add health: Vec<f32> + disease: Vec<Option<Disease>>, drain 1.5/h while kcal<800, kill + record DeathEntry at health<=0. Starvation only.\nGate: fmt --check, clippy, test --workspace (21 tests).",
+        tags:["sim-core","P0","spec:death-brief"] },
+      { id:uuid(), title:"Clean stale notes (README / IDEAS.md)",
+        detail:"TODO.md \u201cIn work\u201d: README.md edit + stale \u201cuncommitted\u201d note in IDEAS.md. Verify against git status instead of assuming.",
+        tags:["docs"] },
+    ]},
+    { id:"review", title:"Review / verify", cards:[] },
+    { id:"done", title:"Done", cards:[
+      { id:uuid(), title:"Deterministic seeded world", detail:"Same seed → same world (FastRng).", tags:["sim-core"] },
+      { id:uuid(), title:"360×560 macro-cell SoA terrain + atmosphere",
+        detail:"Parallel atmosphere, 8×8 paths, O(1) structure grid.", tags:["sim-core"] },
+      { id:uuid(), title:"Humans: dense SoA + physiology + crafting + kinship",
+        detail:"6-stage hourly tick loop.", tags:["sim-core"] },
+      { id:uuid(), title:"Physiology wiring", detail:"Warmth/hydration/kcal affect movement and work; gear tool/pottery/metal/cloak have real effects.", tags:["sim-core"] },
+      { id:uuid(), title:"Wild fauna SoA layer", tags:["sim-core"] },
+      { id:uuid(), title:"Culture systems",
+        detail:"4-factor IQ, 9-axis morality, religion, discovery bitmask, eras, lore, milestones.", tags:["sim-core"] },
+      { id:uuid(), title:"Structures + spacing invariant",
+        detail:"Hearth pits, shelters, cisterns, millet plots, standing stones, kilns — spacing checked by tools.", tags:["sim-core","tools"] },
+      { id:uuid(), title:"tools headless CLI",
+        detail:"--seed, --years, --trace, --json, --out; 1-year + spacing check; exit codes 0/1/2.", tags:["tools"] },
+      { id:uuid(), title:"render desktop frontend",
+        detail:"winit + Vulkan + egui — live map, layers, tabbed inspector.", tags:["render"] },
+    ]},
+  ]
+};
+
+function uuid(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
+function load(){
+  try{ const raw = localStorage.getItem(LS_KEY); if(raw) return JSON.parse(raw); }catch(e){}
+  return JSON.parse(JSON.stringify(SEED));
+}
+let board = load();
+function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(board)); }catch(e){} }
+
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+function tagClass(t){
+  if(/^(P[0-3])$/.test(t)) return "tag prio-" + t.toLowerCase();
+  return /^(sim-core|render|tools|docs)$/.test(t) ? "tag crate" : "tag";
+}
+
+function render(){
+  const root = document.getElementById("board");
+  root.innerHTML = "";
+  for(const col of board.columns){
+    const colEl = document.createElement("div");
+    colEl.className = "column";
+    colEl.innerHTML = `<div class="col-head">${esc(col.title)} <span class="count">${col.cards.length}</span></div>
+      <div class="col-body" data-col="${col.id}"></div>
+      <button class="addcard" data-add="${col.id}">+ add card</button>`;
+    const body = colEl.querySelector(".col-body");
+    body.addEventListener("dragover", e => { e.preventDefault(); colEl.classList.add("dragover"); });
+    body.addEventListener("dragleave", () => colEl.classList.remove("dragover"));
+    body.addEventListener("drop", e => {
+      e.preventDefault(); colEl.classList.remove("dragover");
+      const id = e.dataTransfer.getData("text/plain");
+      let card = null;
+      for(const c of board.columns) for(const x of c.cards) if(x.id === id) card = x;
+      if(!card) return;
+      for(const c of board.columns) c.cards = c.cards.filter(x => x.id !== id);
+      col.cards.push(card);
+      save(); render(); toast("Moved → " + col.title);
+    });
+    for(const card of col.cards){
+      const el = document.createElement("div");
+      el.className = "card";
+      el.draggable = true;
+      el.innerHTML = `<div class="title">${esc(card.title)}</div>` +
+        (card.detail ? `<div class="detail">${esc(card.detail)}</div>` : "") +
+        (card.tags && card.tags.length ? `<div class="tags">` + card.tags.map(t=>`<span class="${tagClass(t)}">${esc(t)}</span>`).join("") + `</div>` : "") +
+        `<div class="actions"><button data-edit="${card.id}">edit</button><button data-del="${card.id}">delete</button></div>`;
+      el.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", card.id); el.classList.add("dragging"); });
+      el.addEventListener("dragend", () => el.classList.remove("dragging"));
+      el.addEventListener("dblclick", () => openEdit(card.id));
+      body.appendChild(el);
+    }
+    root.appendChild(colEl);
+  }
+  root.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => openEdit(b.dataset.edit)));
+  root.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+    const id = b.dataset.del;
+    for(const c of board.columns){
+      const i = c.cards.findIndex(x => x.id === id);
+      if(i >= 0 && confirm(`Delete card “${c.cards[i].title}”?`)){ c.cards.splice(i,1); save(); render(); return; }
+    }
+  }));
+  root.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => openEdit(null, b.dataset.add)));
+}
+
+const dlg = document.getElementById("dlg");
+let editCol = null, editId = null;
+function findCard(id){ for(const c of board.columns){ const x = c.cards.find(y => y.id === id); if(x) return x; } return null; }
+function openEdit(id, colId){
+  editId = id; editCol = colId || null;
+  document.getElementById("dlgTitle").textContent = id ? "Edit card" : "New card";
+  const card = id ? findCard(id) : { title:"", detail:"", tags:[] };
+  document.getElementById("fTitle").value = card.title;
+  document.getElementById("fDetail").value = card.detail || "";
+  document.getElementById("fTags").value = (card.tags || []).join(", ");
+  dlg.showModal();
+}
+function dlgClose(){ dlg.close(); }
+function dlgSave(){
+  const title = document.getElementById("fTitle").value.trim();
+  if(!title) return;
+  const tags = document.getElementById("fTags").value.split(",").map(s=>s.trim()).filter(Boolean);
+  const detail = document.getElementById("fDetail").value.trim();
+  if(editId){
+    const c = findCard(editId); c.title = title; c.detail = detail; c.tags = tags;
+  } else {
+    const col = board.columns.find(c => c.id === editCol);
+    col.cards.push({ id:uuid(), title, detail, tags });
+  }
+  save(); render(); dlgClose();
+}
+
+function exportMd(){
+  let md = "# popsimgame — kanban export\n\n_Exported from kanban.html — paste/sync into TODO.md as needed._\n";
+  for(const col of board.columns){
+    md += `\n## ${col.title}\n`;
+    if(!col.cards.length) md += "\n_(empty)_\n";
+    for(const c of col.cards){
+      md += `\n- **${c.title}**` + (c.tags && c.tags.length ? ` \`${c.tags.join("· ")}\`` : "") + "\n";
+      if(c.detail) for(const line of c.detail.split("\n")) md += `  - ${line}\n`;
+    }
+  }
+  const blob = new Blob([md], {type:"text/markdown"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "kanban-export.md"; a.click();
+  toast("Exported kanban-export.md");
+}
+
+function resetBoard(){
+  if(!confirm("Reset the board to the seed tasks from TODO.md/goals.md? Your edits will be lost.")) return;
+  board = JSON.parse(JSON.stringify(SEED)); save(); render(); toast("Board reset");
+}
+
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+render();
+</script>
+</body>
+</html>
