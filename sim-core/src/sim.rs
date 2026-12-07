@@ -1,10 +1,10 @@
+use crate::collapse::{CollapseCause, WorldHistoryEntry};
 use crate::grid::{FastRng, StructureKind, WorldGrid, COLS, ROWS};
 use crate::social::{
-    CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, MoralAxis,
-    MoralProfile, RecipeKind, ResourceKind, SocialBond,
+    CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, MoralAxis, MoralProfile,
+    RecipeKind, ResourceKind, SocialBond,
 };
 use std::collections::HashMap;
-use crate::collapse::{CollapseCause, WorldHistoryEntry};
 
 #[derive(Clone, Copy, Debug)]
 pub struct ClanFaction {
@@ -14,17 +14,37 @@ pub struct ClanFaction {
 }
 
 pub const CLAN_FACTIONS: [ClanFaction; 5] = [
-    ClanFaction { id: 0, name: "River-Bend Guild", color_rgba: [56, 189, 248, 255] },
-    ClanFaction { id: 1, name: "Timber-Hearth Clan", color_rgba: [52, 211, 153, 255] },
-    ClanFaction { id: 2, name: "Flint-Ridge Folk", color_rgba: [251, 191, 36, 255] },
-    ClanFaction { id: 3, name: "Red-Loam Kin", color_rgba: [251, 113, 133, 255] },
-    ClanFaction { id: 4, name: "Star-Cairn Band", color_rgba: [167, 139, 250, 255] },
+    ClanFaction {
+        id: 0,
+        name: "River-Bend Guild",
+        color_rgba: [56, 189, 248, 255],
+    },
+    ClanFaction {
+        id: 1,
+        name: "Timber-Hearth Clan",
+        color_rgba: [52, 211, 153, 255],
+    },
+    ClanFaction {
+        id: 2,
+        name: "Flint-Ridge Folk",
+        color_rgba: [251, 191, 36, 255],
+    },
+    ClanFaction {
+        id: 3,
+        name: "Red-Loam Kin",
+        color_rgba: [251, 113, 133, 255],
+    },
+    ClanFaction {
+        id: 4,
+        name: "Star-Cairn Band",
+        color_rgba: [167, 139, 250, 255],
+    },
 ];
 
 const FIRST_NAMES: [&str; 24] = [
-    "Ayla", "Tor", "Kael", "Mira", "Oren", "Sora", "Bran", "Lina",
-    "Daro", "Vesper", "Niam", "Talia", "Corin", "Mael", "Eira", "Ronan",
-    "Yara", "Fen", "Bram", "Kira", "Sol", "Thalia", "Alden", "Nora",
+    "Ayla", "Tor", "Kael", "Mira", "Oren", "Sora", "Bran", "Lina", "Daro", "Vesper", "Niam",
+    "Talia", "Corin", "Mael", "Eira", "Ronan", "Yara", "Fen", "Bram", "Kira", "Sol", "Thalia",
+    "Alden", "Nora",
 ];
 
 #[derive(Clone, Debug)]
@@ -60,6 +80,75 @@ impl ActionKind {
     }
 }
 
+/// A disease in progress. `remaining_hours` counts down; at 0 the human recovers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Disease {
+    pub kind: DiseaseKind,
+    pub onset_day: u32,
+    pub remaining_hours: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiseaseKind {
+    Fever,
+}
+
+/// Why a human died. Deaths are recorded in the append-only `Simulation::deaths`
+/// log (same pattern as `world_history`); the human stays in the SoA.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeathCause {
+    Starvation,
+    Dehydration,
+    Cold,
+    OldAge,
+    Disease,
+}
+
+impl DeathCause {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Starvation => "Starvation",
+            Self::Dehydration => "Dehydration",
+            Self::Cold => "Cold",
+            Self::OldAge => "Old age",
+            Self::Disease => "Disease",
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Starvation => "starvation",
+            Self::Dehydration => "dehydration",
+            Self::Cold => "cold",
+            Self::OldAge => "old_age",
+            Self::Disease => "disease",
+        }
+    }
+}
+
+/// One death event, recorded in the append-only deaths log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeathEntry {
+    pub day: u32,
+    pub hour: u32,
+    pub id: u32,
+    pub camp_id: usize,
+    pub cause: DeathCause,
+}
+
+impl DeathEntry {
+    /// Human-readable one-liner.
+    pub fn text(&self) -> String {
+        format!(
+            "Day {} — Human #{} (Camp {}) died: {}",
+            self.day,
+            self.id,
+            self.camp_id,
+            self.cause.label()
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Inventory {
     pub timber: u8,
@@ -91,6 +180,8 @@ pub struct HumanPopulation {
     pub camp_id: Vec<usize>,
     pub faction_idx: Vec<usize>,
     pub age_years: Vec<u16>,
+    pub alive: Vec<bool>,
+    pub max_age: Vec<u16>,
     pub iq: Vec<CognitiveProfile>,
     pub faith: Vec<FaithTradition>,
     pub piety: Vec<u8>,
@@ -99,6 +190,8 @@ pub struct HumanPopulation {
     pub kcal: Vec<f32>,
     pub hydration: Vec<f32>,
     pub warmth: Vec<f32>,
+    pub health: Vec<f32>,
+    pub disease: Vec<Option<Disease>>,
     pub action: Vec<ActionKind>,
     pub inv: Vec<Inventory>,
     pub gear: Vec<Gear>,
@@ -168,6 +261,12 @@ impl HumanPopulation {
         self.camp_id.push(camp_id);
         self.faction_idx.push(faction_idx);
         self.age_years.push(age);
+        // Deterministic age-at-death roll: every human gets a fixed lifespan
+        // cap (65..=89 years) drawn from the seeded RNG at spawn time, so the
+        // same seed always produces the same death-age rolls.
+        let max_age = 65 + rng.range_i32(0, 25) as u16;
+        self.max_age.push(max_age);
+        self.alive.push(true);
         self.iq.push(iq);
         self.faith.push(faith);
         self.piety.push(45 + rng.range_i32(0, 35) as u8);
@@ -176,8 +275,16 @@ impl HumanPopulation {
         self.kcal.push(1650.0);
         self.hydration.push(82.0);
         self.warmth.push(85.0);
+        self.health.push(100.0);
+        self.disease.push(None);
         self.action.push(ActionKind::Foraging);
-        self.inv.push(Inventory { timber: 1, reed: 0, clay: 0, stone: 0, food: 2 });
+        self.inv.push(Inventory {
+            timber: 1,
+            reed: 0,
+            clay: 0,
+            stone: 0,
+            food: 2,
+        });
         self.gear.push(Gear::default());
         self.spouse_id.push(None);
         self.parent_ids.push(p_ids);
@@ -196,8 +303,20 @@ impl HumanPopulation {
             .unwrap_or(false);
 
         self.bonds[idx_a].entry(id_b).or_insert(SocialBond {
-            trust: if is_kin { 92.0 } else if same_camp { 68.0 } else { 48.0 },
-            affinity: if is_kin { 88.0 } else if same_camp { 62.0 } else { 45.0 },
+            trust: if is_kin {
+                92.0
+            } else if same_camp {
+                68.0
+            } else {
+                48.0
+            },
+            affinity: if is_kin {
+                88.0
+            } else if same_camp {
+                62.0
+            } else {
+                45.0
+            },
             kin: is_kin,
             barter_count: 0,
             rival: false,
@@ -254,6 +373,7 @@ pub struct Simulation {
     pub camp_collapse: Vec<Option<CollapseCause>>,
     pub starvation_hours: Vec<u32>,
     pub depletion_hours: Vec<u32>,
+    pub deaths: Vec<DeathEntry>,
 }
 
 impl Simulation {
@@ -270,13 +390,18 @@ impl Simulation {
             if !grid.is_passable(r, c) {
                 continue;
             }
-            let far_enough = camps
-                .iter()
-                .all(|existing: &FoundingCamp| ((existing.r - r) as f32).hypot((existing.c - c) as f32) >= 85.0);
+            let far_enough = camps.iter().all(|existing: &FoundingCamp| {
+                ((existing.r - r) as f32).hypot((existing.c - c) as f32) >= 85.0
+            });
             if far_enough {
                 let camp_id = camps.len();
                 let faction = CLAN_FACTIONS[camp_id % CLAN_FACTIONS.len()];
-                camps.push(FoundingCamp { id: camp_id, r, c, faction });
+                camps.push(FoundingCamp {
+                    id: camp_id,
+                    r,
+                    c,
+                    faction,
+                });
                 grid.place_structure(StructureKind::Hearth, r, c, camp_id, faction.name);
                 grid.place_structure(StructureKind::Shelter, r + 5, c + 4, camp_id, faction.name);
             }
@@ -306,7 +431,16 @@ impl Simulation {
                 base.to_string()
             };
             let story = culture.stories[camp.id % culture.stories.len()].clone();
-            humans.spawn(&mut rng, name, sr, sc, camp.id, camp.id % CLAN_FACTIONS.len(), None, story);
+            humans.spawn(
+                &mut rng,
+                name,
+                sr,
+                sc,
+                camp.id,
+                camp.id % CLAN_FACTIONS.len(),
+                None,
+                story,
+            );
         }
 
         // Pre-seed intra-camp trust bonds
@@ -332,7 +466,11 @@ impl Simulation {
                 fc = fallback.c + 12;
             }
             fauna.ids.push((i + 1) as u32);
-            fauna.kind.push(if i % 3 == 0 { FaunaKind::Bee } else { FaunaKind::Aurochs });
+            fauna.kind.push(if i % 3 == 0 {
+                FaunaKind::Bee
+            } else {
+                FaunaKind::Aurochs
+            });
             fauna.r.push(fr);
             fauna.c.push(fc);
         }
@@ -351,6 +489,7 @@ impl Simulation {
             camp_collapse: vec![None; camp_count],
             starvation_hours: vec![0; camp_count],
             depletion_hours: vec![0; camp_count],
+            deaths: Vec::new(),
         };
         sim.evaluate_leadership_and_faith();
         sim
@@ -402,11 +541,17 @@ impl Simulation {
     fn stage_movement_and_paths(&mut self) {
         let has_stone = self.discovery.has_resource(ResourceKind::Stone);
         for i in 0..self.humans.len() {
-            let speed_mult = self.grid.road_speed_multiplier(self.humans.r[i], self.humans.c[i]);
+            let speed_mult = self
+                .grid
+                .road_speed_multiplier(self.humans.r[i], self.humans.c[i]);
             let warmth = self.humans.warmth[i];
             let hydration = self.humans.hydration[i];
             let kcal = self.humans.kcal[i];
-            let mut steps = if speed_mult > 1.3 && self.rng.f32() < 0.45 { 2 } else { 1 };
+            let mut steps = if speed_mult > 1.3 && self.rng.f32() < 0.45 {
+                2
+            } else {
+                1
+            };
             if warmth < 40.0 || hydration < 45.0 || kcal < 1000.0 {
                 steps = steps.min(1);
             }
@@ -439,7 +584,11 @@ impl Simulation {
             let slope_cost = 1.0 + self.grid.slope_deg[idx] * 0.035;
 
             self.humans.kcal[i] = (self.humans.kcal[i] - 18.0 * slope_cost).clamp(300.0, 2400.0);
-            let pottery_mult = if self.humans.gear[i].pottery { 0.7 } else { 1.0 };
+            let pottery_mult = if self.humans.gear[i].pottery {
+                0.7
+            } else {
+                1.0
+            };
             self.humans.hydration[i] =
                 (self.humans.hydration[i] - 2.4 * slope_cost * pottery_mult).clamp(0.0, 100.0);
 
@@ -458,6 +607,23 @@ impl Simulation {
             }
             if self.grid.moisture[idx] > 0.68 && self.humans.hydration[i] < 85.0 {
                 self.humans.hydration[i] = (self.humans.hydration[i] + 32.0).clamp(0.0, 100.0);
+            }
+            // Starvation: health drains while kcal is critically low, and the
+            // human dies once health reaches 0. Only living humans die, so a
+            // death is never recorded twice.
+            if self.humans.kcal[i] < 800.0 {
+                self.humans.health[i] -= 1.5;
+            }
+            if self.humans.health[i] <= 0.0 && self.humans.alive[i] {
+                self.humans.alive[i] = false;
+                self.humans.health[i] = 0.0;
+                self.deaths.push(DeathEntry {
+                    day: self.day,
+                    hour: self.hour,
+                    id: self.humans.ids[i],
+                    camp_id: self.humans.camp_id[i],
+                    cause: DeathCause::Starvation,
+                });
             }
         }
     }
@@ -497,96 +663,100 @@ impl Simulation {
                 }
 
                 if self.rng.f32() < work_factor {
-                if self.humans.action[i] == ActionKind::BuildingVillage {
-                    let bps = self.discovery.available_blueprints();
-                    let chosen = if bps.is_empty() {
-                        StructureKind::Hearth
-                    } else {
-                        bps[self.rng.range_usize(0, bps.len())]
-                    };
-                    let camp_id = self.humans.camp_id[i];
-                    let builder = self.humans.names[i].clone();
-                    if let Some(struct_id) =
-                        self.grid.place_structure(chosen, r, c, camp_id, &builder)
-                    {
-                        let inv = &mut self.humans.inv[i];
-                        inv.timber = inv.timber.saturating_sub(1);
-                        inv.reed = inv.reed.saturating_sub(1);
-                        inv.clay = inv.clay.saturating_sub(1);
-                        if self.humans.home_structure_id[i].is_none()
-                            && matches!(chosen, StructureKind::Shelter | StructureKind::Hearth)
+                    if self.humans.action[i] == ActionKind::BuildingVillage {
+                        let bps = self.discovery.available_blueprints();
+                        let chosen = if bps.is_empty() {
+                            StructureKind::Hearth
+                        } else {
+                            bps[self.rng.range_usize(0, bps.len())]
+                        };
+                        let camp_id = self.humans.camp_id[i];
+                        let builder = self.humans.names[i].clone();
+                        if let Some(struct_id) =
+                            self.grid.place_structure(chosen, r, c, camp_id, &builder)
                         {
-                            self.humans.home_structure_id[i] = Some(struct_id);
+                            let inv = &mut self.humans.inv[i];
+                            inv.timber = inv.timber.saturating_sub(1);
+                            inv.reed = inv.reed.saturating_sub(1);
+                            inv.clay = inv.clay.saturating_sub(1);
+                            if self.humans.home_structure_id[i].is_none()
+                                && matches!(chosen, StructureKind::Shelter | StructureKind::Hearth)
+                            {
+                                self.humans.home_structure_id[i] = Some(struct_id);
+                            }
                         }
-                    }
-                } else {
-                    // Harvest local resources & craft gear
-                    let inv = &mut self.humans.inv[i];
-                    let mut gathered_timber = false;
-                    let mut gathered_reed = false;
-                    let mut gathered_clay = false;
-                    if self.grid.timber[idx] > 0.25 {
-                        inv.timber = (inv.timber + 1).min(5);
-                        inv.food = (inv.food + 1).min(5);
-                        gathered_timber = true;
-                    }
-                    if self.discovery.has_resource(ResourceKind::Reed) && self.grid.reed[idx] > 0.22 {
-                        inv.reed = (inv.reed + 1).min(5);
-                        gathered_reed = true;
-                    }
-                    if self.discovery.has_resource(ResourceKind::Clay) && self.grid.clay[idx] > 0.22 {
-                        inv.clay = (inv.clay + 1).min(5);
-                        gathered_clay = true;
-                    }
-                    if self.discovery.has_resource(ResourceKind::Stone)
-                        && self.grid.stone[idx] > 0.22
-                    {
-                        inv.stone = (inv.stone + 1).min(5);
-                    }
-
-                    // Tool gear: +1 to each resource gathered this tick.
-                    if self.humans.gear[i].tool {
-                        if gathered_timber {
+                    } else {
+                        // Harvest local resources & craft gear
+                        let inv = &mut self.humans.inv[i];
+                        let mut gathered_timber = false;
+                        let mut gathered_reed = false;
+                        let mut gathered_clay = false;
+                        if self.grid.timber[idx] > 0.25 {
                             inv.timber = (inv.timber + 1).min(5);
+                            inv.food = (inv.food + 1).min(5);
+                            gathered_timber = true;
                         }
-                        if gathered_reed {
+                        if self.discovery.has_resource(ResourceKind::Reed)
+                            && self.grid.reed[idx] > 0.22
+                        {
                             inv.reed = (inv.reed + 1).min(5);
+                            gathered_reed = true;
                         }
-                        if gathered_clay {
+                        if self.discovery.has_resource(ResourceKind::Clay)
+                            && self.grid.clay[idx] > 0.22
+                        {
                             inv.clay = (inv.clay + 1).min(5);
+                            gathered_clay = true;
+                        }
+                        if self.discovery.has_resource(ResourceKind::Stone)
+                            && self.grid.stone[idx] > 0.22
+                        {
+                            inv.stone = (inv.stone + 1).min(5);
+                        }
+
+                        // Tool gear: +1 to each resource gathered this tick.
+                        if self.humans.gear[i].tool {
+                            if gathered_timber {
+                                inv.timber = (inv.timber + 1).min(5);
+                            }
+                            if gathered_reed {
+                                inv.reed = (inv.reed + 1).min(5);
+                            }
+                            if gathered_clay {
+                                inv.clay = (inv.clay + 1).min(5);
+                            }
+                        }
+
+                        let gear = &mut self.humans.gear[i];
+                        if !gear.tool
+                            && self.discovery.has_recipe(RecipeKind::FlintBlade)
+                            && inv.stone >= 1
+                        {
+                            inv.stone -= 1;
+                            gear.tool = true;
+                        }
+                        if !gear.cloak
+                            && self.discovery.has_recipe(RecipeKind::ReedCloak)
+                            && inv.reed >= 1
+                        {
+                            inv.reed -= 1;
+                            gear.cloak = true;
+                        }
+                        if !gear.pottery
+                            && self.discovery.has_recipe(RecipeKind::ClayAmphora)
+                            && inv.clay >= 1
+                        {
+                            inv.clay -= 1;
+                            gear.pottery = true;
+                        }
+                        if !gear.metal
+                            && self.discovery.has_recipe(RecipeKind::BronzeAdze)
+                            && inv.stone >= 2
+                        {
+                            inv.stone -= 2;
+                            gear.metal = true;
                         }
                     }
-
-                    let gear = &mut self.humans.gear[i];
-                    if !gear.tool
-                        && self.discovery.has_recipe(RecipeKind::FlintBlade)
-                        && inv.stone >= 1
-                    {
-                        inv.stone -= 1;
-                        gear.tool = true;
-                    }
-                    if !gear.cloak
-                        && self.discovery.has_recipe(RecipeKind::ReedCloak)
-                        && inv.reed >= 1
-                    {
-                        inv.reed -= 1;
-                        gear.cloak = true;
-                    }
-                    if !gear.pottery
-                        && self.discovery.has_recipe(RecipeKind::ClayAmphora)
-                        && inv.clay >= 1
-                    {
-                        inv.clay -= 1;
-                        gear.pottery = true;
-                    }
-                    if !gear.metal
-                        && self.discovery.has_recipe(RecipeKind::BronzeAdze)
-                        && inv.stone >= 2
-                    {
-                        inv.stone -= 2;
-                        gear.metal = true;
-                    }
-                }
                 }
             }
 
@@ -612,7 +782,8 @@ impl Simulation {
         }
         if !self.discovery.has_resource(ResourceKind::Stone) && self.grid.stone[cell_idx] > 0.25 {
             self.discovery.unlock_resource(ResourceKind::Stone);
-            self.discovery.unlock_blueprint(StructureKind::StandingStone);
+            self.discovery
+                .unlock_blueprint(StructureKind::StandingStone);
             return;
         }
         if self.discovery.discovered_resource_count() >= 4
@@ -681,8 +852,10 @@ impl Simulation {
 
         if self.rng.f32() < 0.35 {
             self.humans.action[i] = ActionKind::ClanExchange;
-            self.humans.target_r[i] = (camp_r + self.rng.range_i32(-6, 7)).clamp(3, ROWS as i32 - 4);
-            self.humans.target_c[i] = (camp_c + self.rng.range_i32(-6, 7)).clamp(3, COLS as i32 - 4);
+            self.humans.target_r[i] =
+                (camp_r + self.rng.range_i32(-6, 7)).clamp(3, ROWS as i32 - 4);
+            self.humans.target_c[i] =
+                (camp_c + self.rng.range_i32(-6, 7)).clamp(3, COLS as i32 - 4);
         } else {
             self.humans.action[i] = ActionKind::Gathering;
             self.humans.target_r[i] =
@@ -723,7 +896,9 @@ impl Simulation {
 
             let mut peer_idx = None;
             for b in 0..initial_len {
-                if a != b && (self.humans.r[b] - r_a).abs() <= 3 && (self.humans.c[b] - c_a).abs() <= 3
+                if a != b
+                    && (self.humans.r[b] - r_a).abs() <= 3
+                    && (self.humans.c[b] - c_a).abs() <= 3
                 {
                     peer_idx = Some(b);
                     break;
@@ -743,14 +918,19 @@ impl Simulation {
                 + self.humans.morals[a].get(MoralAxis::Pride)
                 + self.humans.morals[b].get(MoralAxis::Wrath)
                 + self.humans.morals[b].get(MoralAxis::Envy)
-                + self.humans.morals[b].get(MoralAxis::Pride)) as f32
+                + self.humans.morals[b].get(MoralAxis::Pride))
+                as f32
                 / 6.0;
 
             let camp_a = self.humans.camp_id[a];
             let camp_b = self.humans.camp_id[b];
             let camp_rel = self.culture.camp_relation(camp_a, camp_b);
             let quarrel_chance = (0.08
-                + if sin_pressure > 15.0 { (sin_pressure - 15.0) * 0.004 } else { 0.0 }
+                + if sin_pressure > 15.0 {
+                    (sin_pressure - 15.0) * 0.004
+                } else {
+                    0.0
+                }
                 + if camp_rel < 45.0 { 0.14 } else { 0.0 })
             .clamp(0.04, 0.45);
 
@@ -772,7 +952,11 @@ impl Simulation {
             }
 
             // Cooperative Exchange, Barter & Cultural Sharing
-            let faith_mult = if self.humans.faith[a] == self.humans.faith[b] { 1.25 } else { 0.85 };
+            let faith_mult = if self.humans.faith[a] == self.humans.faith[b] {
+                1.25
+            } else {
+                0.85
+            };
             for (u, peer_id) in [(a, id_b), (b, id_a)] {
                 if let Some(bond) = self.humans.bonds[u].get_mut(&peer_id) {
                     bond.trust = (bond.trust + 7.0 * faith_mult).clamp(0.0, 100.0);
@@ -1012,6 +1196,38 @@ impl Simulation {
 mod tests {
     use super::*;
 
+    /// A human with no food, kcal pinned below the starvation threshold, and
+    /// water access every hour should die of starvation (health drains at 1.5/hr
+    /// below 800 kcal; ~67 hours to reach 0).
+    #[test]
+    fn human_dies_of_starvation() {
+        let mut sim = Simulation::new(11);
+        let idx = 0usize;
+        sim.humans.inv[idx].food = 0;
+        sim.humans.kcal[idx] = 350.0;
+        sim.humans.warmth[idx] = 80.0;
+        sim.humans.hydration[idx] = 80.0;
+        sim.humans.age_years[idx] = 30;
+        sim.humans.max_age[idx] = 70;
+        for _ in 0..200 {
+            if !sim.humans.alive[idx] {
+                break;
+            }
+            sim.humans.hydration[idx] = 80.0; // human has access to water
+            sim.stage_physiology();
+        }
+        assert!(
+            !sim.humans.alive[idx],
+            "human should have died of starvation"
+        );
+        assert!(
+            sim.deaths
+                .iter()
+                .any(|d| d.id == sim.humans.ids[idx] && d.cause == DeathCause::Starvation),
+            "death entry should record Starvation"
+        );
+    }
+
     /// Place human idx on a stone road cell, set its target 2 cells away in a
     /// passable direction, reset rng to a fixed seed (f32() = 0.3898 < 0.45),
     /// run the movement stage, and return (distance_moved_warm, distance_moved_cold).
@@ -1028,10 +1244,10 @@ mod tests {
         let idx = warm.humans.len() - 1;
         let r = warm.humans.r[idx];
         let c = warm.humans.c[idx];
-        let target = find_passable_2away(&warm, r, c)
-            .expect("no passable cell 2 away");
+        let target = find_passable_2away(&warm, r, c).expect("no passable cell 2 away");
         for sim in [&mut warm, &mut cold] {
-            sim.grid.road_level[WorldGrid::idx(r as i32, c as i32)] = crate::grid::RoadLevel::StoneRoad;
+            sim.grid.road_level[WorldGrid::idx(r as i32, c as i32)] =
+                crate::grid::RoadLevel::StoneRoad;
             sim.humans.target_r[idx] = target.0;
             sim.humans.target_c[idx] = target.1;
             sim.rng = FastRng::new(7);
@@ -1053,7 +1269,14 @@ mod tests {
 
     fn find_passable_2away(sim: &Simulation, r: i32, c: i32) -> Option<(i32, i32)> {
         for (dr, dc) in [
-            (0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1),
+            (0, 1),
+            (1, 0),
+            (0, -1),
+            (-1, 0),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
         ] {
             let r1 = r + dr;
             let c1 = c + dc;
