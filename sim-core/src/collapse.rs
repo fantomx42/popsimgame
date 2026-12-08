@@ -1,9 +1,12 @@
-//! Emergent camp collapse: starvation + resource depletion.
+//! Emergent camp collapse, buffered by governance (P0.1–P0.2).
 //!
 //! Each camp is tracked for consecutive hours in which its mean kcal falls
 //! below the starvation threshold or no harvestable resource remains within
-//! the depletion radius. When either counter crosses its limit, the camp is
-//! marked collapsed exactly once and a `WorldHistoryEntry` is appended.
+//! the depletion radius. Those hours are *pressure signals* only — they drain
+//! the camp's legitimacy while the stressor is active, but never collapse it
+//! directly. A camp collapses exactly once, via governance failure: sustained
+//! crisis hours (`CRISIS_LIMIT_HOURS`) with legitimacy exhausted
+//! (`LEGITIMACY_EXHAUSTED`) — then a `WorldHistoryEntry` is appended.
 //! Collapsed camps are excluded from action selection and harvest; their
 //! humans stay alive but inert (physiology still ticks, no movement, no
 //! gathering). Index stability is preserved — humans are never removed.
@@ -25,6 +28,9 @@ pub const DEPLETION_LIMIT_HOURS: u32 = 240; // 10 days
 pub enum CollapseCause {
     Starvation,
     ResourceDepletion,
+    /// Governance failed: a stressor was sustained under crisis until
+    /// legitimacy was exhausted (the only collapse path since P0.2).
+    GovernanceFailure,
 }
 
 impl CollapseCause {
@@ -32,6 +38,7 @@ impl CollapseCause {
         match self {
             Self::Starvation => "Starvation",
             Self::ResourceDepletion => "Resource depletion",
+            Self::GovernanceFailure => "Governance failure",
         }
     }
 
@@ -39,6 +46,7 @@ impl CollapseCause {
         match self {
             Self::Starvation => "starvation",
             Self::ResourceDepletion => "resource_depletion",
+            Self::GovernanceFailure => "governance_failure",
         }
     }
 }
@@ -118,10 +126,30 @@ impl Simulation {
                 self.depletion_hours[camp_id] += 1;
             }
 
-            if self.starvation_hours[camp_id] >= STARVATION_LIMIT_HOURS {
-                self.mark_collapsed(camp_id, CollapseCause::Starvation);
-            } else if self.depletion_hours[camp_id] >= DEPLETION_LIMIT_HOURS {
-                self.mark_collapsed(camp_id, CollapseCause::ResourceDepletion);
+            // P0.1: stressors are pressure signals, not direct collapse.
+            // Sustained starvation/depletion hours drain legitimacy; the
+            // camp collapses only if governance cannot absorb the pressure.
+            let stressed = count > 0 && mean < STARVATION_KCAL_THRESHOLD
+                || self.starvation_hours[camp_id] > 0
+                || self.depletion_hours[camp_id] > 0;
+            if stressed {
+                let gov = &mut self.camp_governance[camp_id];
+                // Pressure deepens with sustained hours: a camp at the old
+                // starvation limit bleeds ~2.2x the baseline rate.
+                let depth = 1.0
+                    + self.starvation_hours[camp_id].min(STARVATION_LIMIT_HOURS) as f32
+                        / STARVATION_LIMIT_HOURS as f32;
+                gov.legitimacy = (gov.legitimacy - LEGITIMACY_BLEED * depth).max(0.0);
+            }
+
+            // P0.2: governance failure → collapse. Crises sustained past the
+            // limit with legitimacy exhausted end the camp.
+            let gov = &self.camp_governance[camp_id];
+            let governance_failed = stressed
+                && gov.crisis_hours >= CRISIS_LIMIT_HOURS
+                && gov.legitimacy <= LEGITIMACY_EXHAUSTED;
+            if governance_failed {
+                self.mark_collapsed(camp_id, CollapseCause::GovernanceFailure);
             }
         }
     }
@@ -148,9 +176,9 @@ impl Simulation {
 //
 // Design decision (goals.md / card 1): stressors (starvation, depletion, and
 // later war/disease/migration) must only collapse a camp when governance
-// fails — well-governed populations survive stressors. This P0.0 step adds
-// the data model and the legitimacy dynamics; it does NOT yet change when
-// camps collapse (that re-routing lands in later phases P0.1–P0.2).
+// fails — well-governed populations survive stressors. P0.0 added the data
+// model and legitimacy dynamics; P0.1–P0.2 (above) re-routed `evaluate_collapse`
+// so camps collapse only through governance failure.
 // ---------------------------------------------------------------------------
 
 /// One endogenous governance form a camp can adopt.
@@ -207,6 +235,13 @@ const LEGITIMACY_BASELINE: f32 = 55.0;
 pub const LEGITIMACY_CRISIS_THRESHOLD: f32 = 30.0;
 /// How fast legitimacy drifts toward its hourly target (per hour).
 const LEGITIMACY_DRIFT: f32 = 0.02;
+/// Legitimacy bled per hour while a pressure signal (starvation/depletion
+/// hours) is active — sustained stress erodes governance (P0.1).
+const LEGITIMACY_BLEED: f32 = 0.35;
+/// Legitimacy at or below this counts as exhausted (P0.2).
+pub const LEGITIMACY_EXHAUSTED: f32 = 0.0;
+/// Consecutive crisis hours past which an exhausted camp collapses (P0.2).
+pub const CRISIS_LIMIT_HOURS: u32 = 360; // 15 days
 
 /// Deterministically pick the initial governance form from founding-camp
 /// stats. Endogenous: derived from the camp's own people, never scripted.
@@ -342,25 +377,38 @@ mod tests {
     use super::*;
     use crate::sim::Simulation;
 
-    /// Starve camp 0's humans and run the collapse evaluator directly (one
-    /// call per hour). After the starvation limit, camp 0 must be marked
-    /// collapsed with the Starvation cause, and a world-history entry appended.
+    /// Starve camp 0's humans with no leader at home and run the governance
+    /// and collapse evaluators directly (one call per hour, in `step_hour`
+    /// Stage 6 order). Stressors are pressure signals only since P0.1: the
+    /// camp must fail *through* governance — sustained crisis hours with
+    /// legitimacy exhausted — never from the starvation counter itself.
     #[test]
     fn camp_collapses_from_starvation() {
         let mut sim = Simulation::new(42);
+        // Poorly governed scenario: no globally-best shaman or elder at home,
+        // so starvation pressure is buffered by weak ties alone.
+        sim.culture.shaman_id = None;
+        sim.culture.elder_id = None;
         for i in 0..sim.humans.len() {
             if sim.humans.camp_id[i] == 0 {
                 sim.humans.kcal[i] = 300.0;
             }
         }
-        for _ in 0..(STARVATION_LIMIT_HOURS as usize + 5) {
+        let mut collapsed = false;
+        for _ in 0..(CRISIS_LIMIT_HOURS as usize + 240) {
+            sim.evaluate_governance();
             sim.evaluate_collapse();
+            if sim.camp_collapse[0].is_some() {
+                collapsed = true;
+                break;
+            }
         }
-        assert_eq!(sim.camp_collapse[0], Some(CollapseCause::Starvation));
+        assert!(collapsed, "starved camp never collapsed through governance");
+        assert_eq!(sim.camp_collapse[0], Some(CollapseCause::GovernanceFailure));
         assert!(sim
             .world_history
             .iter()
-            .any(|e| e.camp_id == 0 && e.cause == CollapseCause::Starvation));
+            .any(|e| e.camp_id == 0 && e.cause == CollapseCause::GovernanceFailure));
         // Humans stay alive: camp 0 members still exist (not removed).
         assert!(sim.humans.camp_id.iter().filter(|&&c| c == 0).count() > 0);
     }
