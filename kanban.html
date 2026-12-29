@@ -89,9 +89,6 @@ const LS_KEY = "popsimgame-kanban-v2";
 const SEED = {
   columns: [
     { id:"backlog", title:"Backlog", cards:[
-      { id:uuid(), title:"4 · Knowledge fades over time",
-        detail:"Tech/skills decay; what is remembered vs forgotten.\nTouches: sim-core/src/social.rs, sim.rs",
-        tags:["sim-core","P2"] },
       { id:uuid(), title:"5 · Small \u201cwhisper\u201d interventions",
         detail:"Observer + tiny nudges, never omnipotence. Scope is an open question in goals.md.\nTouches: sim-core/src/sim.rs, render/src/main.rs, tools/src/main.rs",
         tags:["sim-core","render","tools","P2"] },
@@ -134,6 +131,9 @@ const SEED = {
         tags:["sim-core","render","tools","P1","done"] },
       { id:uuid(), title:"Cultural effects persist after collapse (card 3)",
         detail:"Shipped 2026-12-28 overnight. Typed legacy registry (LegacyEntry: taboo + tradition) recorded at collapse with provenance; taboo from collapse cause, tradition from dominant craft; folklore Lay-of-the-Fallen stories already persisted; tools report Legacy section (human+JSON); tests pin persistence past ruin decay. Commit: c4b3dba.\n[done] 2026-12-28",
+        tags:["sim-core","tools","P1","done"] },
+      { id:uuid(), title:"Knowledge fades over time (card 4)",
+        detail:"Shipped 2026-12-28 overnight. Per-recipe memory (DiscoveryState.knowledge) fades over 5y; forgotten recipes clear their mask bit and stay in forgotten_recipes until re-learned. Legacy entries fade over 10y into forgotten_legacy. Hourly tick stage 8 drives both; report gains Forgotten + Forgotten knowledge sections; test memory_fades_and_recovers. Commit: HEAD.\n[done] 2026-12-28",
         tags:["sim-core","tools","P1","done"] },
       { id:uuid(), title:"Clean stale notes (README / IDEAS.md)",
         detail:"Commit 352acb2. Reviewed: TODO.md In-work entries resolved, README test counts + tools example output synced, stale uncommitted note in IDEAS.md removed; verified against git status/log.\n[done] 2026-12-07",
