@@ -243,24 +243,57 @@ pub const LEGITIMACY_EXHAUSTED: f32 = 0.0;
 /// Consecutive crisis hours past which an exhausted camp collapses (P0.2).
 pub const CRISIS_LIMIT_HOURS: u32 = 360; // 15 days
 
+/// Legitimacy that makes a camp receptive to a change of governance (P0.3).
+/// The holder keeps power until legitimacy sinks this far in sustained crisis.
+pub const LEGITIMACY_UNSTABLE: f32 = 25.0;
+/// Consecutive crisis hours past which an unstable camp reconsiders its form.
+pub const REFORM_AFTER_HOURS: u32 = 48; // 2 days of sustained crisis
+
 /// Deterministically pick the initial governance form from founding-camp
-/// stats. Endogenous: derived from the camp's own people, never scripted.
+/// stats (P0.0): piety first, then elder years, then warlike reputation,
+/// then population size, defaulting to household autonomy for small camps.
 pub fn derive_initial_form(
     mean_piety: f32,
     mean_age: f32,
     mean_reputation: f32,
     population: usize,
 ) -> GovernanceForm {
-    if mean_piety >= 60.0 {
-        GovernanceForm::ShamanTheocracy
+    let pressure = if mean_piety >= 60.0 {
+        GovernancePressure::Ritual
     } else if mean_age >= 25.0 {
-        GovernanceForm::ElderCouncil
+        GovernancePressure::Continuity
     } else if mean_reputation >= 55.0 {
-        GovernanceForm::WarChief
+        GovernancePressure::Strength
     } else if population >= 12 {
-        GovernanceForm::CampConfederation
+        GovernancePressure::Coordination
     } else {
-        GovernanceForm::HouseholdAutonomy
+        GovernancePressure::Autonomy
+    };
+    pressure.form()
+}
+
+/// The endogenous pressure a camp feels under crisis — what the population
+/// would need a new form of governance to solve (P0.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GovernancePressure {
+    Ritual,
+    Continuity,
+    Strength,
+    Coordination,
+    Autonomy,
+}
+
+impl GovernancePressure {
+    /// Same precedence as the founding rule: ritual, continuity, strength,
+    /// coordination, autonomy.
+    fn form(self) -> GovernanceForm {
+        match self {
+            Self::Ritual => GovernanceForm::ShamanTheocracy,
+            Self::Continuity => GovernanceForm::ElderCouncil,
+            Self::Strength => GovernanceForm::WarChief,
+            Self::Coordination => GovernanceForm::CampConfederation,
+            Self::Autonomy => GovernanceForm::HouseholdAutonomy,
+        }
     }
 }
 
@@ -359,7 +392,32 @@ impl Simulation {
             let target = target.clamp(0.0, LEGITIMACY_MAX);
 
             let gov = &mut self.camp_governance[camp_id];
-            gov.form = derive_initial_form(mean_piety, mean_age, mean_rep, count as usize);
+            let reform = stressed
+                && gov.legitimacy < LEGITIMACY_UNSTABLE
+                && gov.crisis_hours >= REFORM_AFTER_HOURS;
+            let wanted_form = if reform {
+                // P0.3 crisis reform: under sustained legitimacy crisis the
+                // camp reconsiders its form. Piety is crisis-resistant, and
+                // elder years barely move during a crisis; the levers a camp
+                // can actually pull are strength (war reputation while being
+                // starved out), coordination (many people left), or autonomy
+                // (small camp).
+                if mean_piety >= 60.0 {
+                    GovernancePressure::Ritual
+                } else if mean_rep >= 55.0 && mean_kcal < STARVATION_KCAL_THRESHOLD {
+                    GovernancePressure::Strength
+                } else if count >= 12 {
+                    GovernancePressure::Coordination
+                } else {
+                    GovernancePressure::Autonomy
+                }
+                .form()
+            } else {
+                derive_initial_form(mean_piety, mean_age, mean_rep, count as usize)
+            };
+            if wanted_form != gov.form {
+                gov.form = wanted_form;
+            }
             gov.holder = holder;
             gov.legitimacy = (gov.legitimacy + (target - gov.legitimacy) * LEGITIMACY_DRIFT)
                 .clamp(0.0, LEGITIMACY_MAX);
@@ -476,3 +534,4 @@ mod tests {
         );
     }
 }
+
