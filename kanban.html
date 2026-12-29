@@ -89,9 +89,6 @@ const LS_KEY = "popsimgame-kanban-v2";
 const SEED = {
   columns: [
     { id:"backlog", title:"Backlog", cards:[
-      { id:uuid(), title:"2 · Ruins of collapsed societies",
-        detail:"Physical, visible on the map.\nTouches: sim-core/src/grid.rs, social.rs, render/src/main.rs, tools/src/report.rs",
-        tags:["sim-core","render","tools","P1"] },
       { id:uuid(), title:"3 · Cultural effects persist after collapse",
         detail:"Traditions, taboos, folklore that outlive the fall.\nTouches: sim-core/src/social.rs",
         tags:["sim-core","P1"] },
@@ -135,6 +132,9 @@ const SEED = {
       { id:uuid(), title:"Governance-buffered collapse (card 1 · P0.0–P0.6)",
         detail:"Shipped 2026-12-28 overnight. Stressors (starvation, depletion, raids, fever, crowding) only collapse a camp when governance fails; five endogenous forms with legitimacy meters, crisis reform hysteresis, change log; tools reports per-camp governance + changes; dual-run acceptance pins divergence-by-governance; determinism bug (HashMap-order float sum) fixed and pinned by cli test. Commits: 0e902fb, ac7b444, a58677a, 3bdb524, 6b2ba9d, caedf80, 2758860. Gates: fmt, clippy clean, 15 sim-core + 8 integration + 6 cli tests, tools exit 0. Notes: .hermes/notes/2026-12-28_overnight.md\n[done] 2026-12-28",
         tags:["sim-core","tools","P0","governance","done"] },
+      { id:uuid(), title:"Ruins of collapsed societies (card 2)",
+        detail:"Shipped 2026-12-28 overnight. Collapse frees a camp's structures into indexed ruins (cells freed, ruin_grid set), ruins fade over ~2y decay window, tools report lists them; render now draws them (slate circles, alpha = integrity) with a legend entry; sim-core test pins the lifecycle (place → fade). Commits: 972d1e4, 16bddbe.\n[done] 2026-12-28",
+        tags:["sim-core","render","tools","P1","done"] },
       { id:uuid(), title:"Clean stale notes (README / IDEAS.md)",
         detail:"Commit 352acb2. Reviewed: TODO.md In-work entries resolved, README test counts + tools example output synced, stale uncommitted note in IDEAS.md removed; verified against git status/log.\n[done] 2026-12-07",
         tags:["docs"] },

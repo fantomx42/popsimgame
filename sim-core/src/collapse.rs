@@ -11,7 +11,9 @@
 //! humans stay alive but inert (physiology still ticks, no movement, no
 //! gathering). Index stability is preserved — humans are never removed.
 
-use crate::grid::{WorldGrid, COLS, ROWS, RUIN_DECAY_HOURS};
+#[cfg(test)]
+use crate::grid::RUIN_DECAY_HOURS;
+use crate::grid::{WorldGrid, COLS, ROWS};
 use crate::sim::{Disease, DiseaseKind, FoundingCamp, Simulation};
 
 /// Mean kcal of living humans in a camp below which starvation counter ticks.
