@@ -225,6 +225,10 @@ pub struct CampGovernance {
     /// Later phases consume this for governance-failure collapse and
     /// crisis-driven form transitions.
     pub crisis_hours: u32,
+    /// True while a crisis-driven transition holds the camp in its new form
+    /// (P0.3). Cleared when the camp is under no pressure again, so the
+    /// demographic (founding) form resumes.
+    pub reformed: bool,
 }
 
 /// Upper bound of the legitimacy meter.
@@ -248,6 +252,10 @@ pub const CRISIS_LIMIT_HOURS: u32 = 360; // 15 days
 pub const LEGITIMACY_UNSTABLE: f32 = 25.0;
 /// Consecutive crisis hours past which an unstable camp reconsiders its form.
 pub const REFORM_AFTER_HOURS: u32 = 48; // 2 days of sustained crisis
+/// Legitimacy a crisis-driven transition lifts a camp back to (P0.3): the new
+/// form earns a measure of trust, but never a free pass — the stressor keeps
+/// biting and crisis hours keep ticking from here on.
+pub const REFORM_LEGITIMACY_FLOOR: f32 = 25.0;
 
 /// Deterministically pick the initial governance form from founding-camp
 /// stats (P0.0): piety first, then elder years, then warlike reputation,
@@ -295,6 +303,37 @@ impl GovernancePressure {
             Self::Autonomy => GovernanceForm::HouseholdAutonomy,
         }
     }
+}
+
+/// Why a camp changed its governance form (P0.3), logged with every switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GovernanceChangeCause {
+    /// Sustained legitimacy crisis forced the camp to reconsider its form.
+    LegitimacyCrisis,
+    /// Gradual demographic drift (piety, elder years, reputation, size)
+    /// shifted what the camp's situation demands.
+    DemographicDrift,
+}
+
+impl GovernanceChangeCause {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::LegitimacyCrisis => "legitimacy crisis",
+            Self::DemographicDrift => "demographic drift",
+        }
+    }
+}
+
+/// One governance-form transition, appended to `Simulation::governance_history`
+/// (P0.3) and surfaced by tools reporting (P0.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GovernanceChange {
+    pub day: u32,
+    pub hour: u32,
+    pub camp_id: usize,
+    pub from: GovernanceForm,
+    pub to: GovernanceForm,
+    pub cause: GovernanceChangeCause,
 }
 
 impl Simulation {
@@ -392,10 +431,14 @@ impl Simulation {
             let target = target.clamp(0.0, LEGITIMACY_MAX);
 
             let gov = &mut self.camp_governance[camp_id];
+            if !stressed {
+                // A camp under no pressure no longer holds its crisis form.
+                gov.reformed = false;
+            }
             let reform = stressed
                 && gov.legitimacy < LEGITIMACY_UNSTABLE
                 && gov.crisis_hours >= REFORM_AFTER_HOURS;
-            let wanted_form = if reform {
+            let wanted_form = if reform || gov.reformed {
                 // P0.3 crisis reform: under sustained legitimacy crisis the
                 // camp reconsiders its form. Piety is crisis-resistant, and
                 // elder years barely move during a crisis; the levers a camp
@@ -416,7 +459,26 @@ impl Simulation {
                 derive_initial_form(mean_piety, mean_age, mean_rep, count as usize)
             };
             if wanted_form != gov.form {
+                let from = gov.form;
                 gov.form = wanted_form;
+                let cause = if reform {
+                    // P0.3: a crisis-driven transition lifts legitimacy back to
+                    // the unstable band — partial relief, never a free pass;
+                    // the stressor keeps biting and crisis hours keep ticking.
+                    gov.legitimacy = gov.legitimacy.max(REFORM_LEGITIMACY_FLOOR);
+                    gov.reformed = true;
+                    GovernanceChangeCause::LegitimacyCrisis
+                } else {
+                    GovernanceChangeCause::DemographicDrift
+                };
+                self.governance_history.push(GovernanceChange {
+                    day: self.day,
+                    hour: self.hour,
+                    camp_id,
+                    from,
+                    to: gov.form,
+                    cause,
+                });
             }
             gov.holder = holder;
             gov.legitimacy = (gov.legitimacy + (target - gov.legitimacy) * LEGITIMACY_DRIFT)
@@ -502,6 +564,49 @@ mod tests {
         assert!(
             stressed.crisis_hours > 0,
             "starving camp must accumulate crisis hours"
+        );
+    }
+
+    /// P0.3 acceptance: a camp whose legitimacy sinks in sustained crisis
+    /// reconsiders its governance form — a starving camp with a warlike
+    /// reputation turns to a War Chief — and the switch is recorded as a
+    /// governance-change event caused by the legitimacy crisis.
+    #[test]
+    fn sustained_crisis_triggers_governance_reform() {
+        let mut sim = Simulation::new(7);
+        sim.culture.shaman_id = None;
+        sim.culture.elder_id = None;
+        // Starve camp 0 and skew its demographics so the demographic form
+        // (Elder Council: elder years dominate, low piety, low reputation)
+        // differs from what a starvation crisis demands (War Chief: warlike
+        // reputation with empty stores) — the reform switch is observable.
+        for i in 0..sim.humans.len() {
+            if sim.humans.camp_id[i] == 0 {
+                sim.humans.kcal[i] = 300.0;
+                sim.humans.piety[i] = 10;
+                sim.humans.reputation[i] = 70;
+                sim.humans.age_years[i] = 30;
+            }
+        }
+        for _ in 0..(REFORM_AFTER_HOURS as usize + 120) {
+            sim.evaluate_governance();
+            sim.evaluate_collapse();
+        }
+        let gov = sim.camp_governance[0];
+        assert_eq!(
+            gov.form,
+            GovernanceForm::WarChief,
+            "sustained starvation with a warlike reputation must reform toward a War Chief"
+        );
+        assert!(
+            gov.reformed,
+            "the crisis-driven form must be held while the camp stays stressed"
+        );
+        assert!(
+            sim.governance_history
+                .iter()
+                .any(|e| e.camp_id == 0 && e.cause == GovernanceChangeCause::LegitimacyCrisis),
+            "form switch must be recorded as a governance-change event"
         );
     }
 

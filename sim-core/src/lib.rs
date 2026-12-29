@@ -4,9 +4,11 @@ pub mod sim;
 pub mod social;
 
 pub use collapse::{
-    CampGovernance, CollapseCause, GovernanceForm, WorldHistoryEntry, CRISIS_LIMIT_HOURS,
-    DEPLETION_LIMIT_HOURS, LEGITIMACY_CRISIS_THRESHOLD, LEGITIMACY_EXHAUSTED, LEGITIMACY_MAX,
-    RESOURCE_DEPLETION_RADIUS, STARVATION_KCAL_THRESHOLD, STARVATION_LIMIT_HOURS,
+    CampGovernance, CollapseCause, GovernanceChange, GovernanceChangeCause, GovernanceForm,
+    WorldHistoryEntry, CRISIS_LIMIT_HOURS, DEPLETION_LIMIT_HOURS, LEGITIMACY_CRISIS_THRESHOLD,
+    LEGITIMACY_EXHAUSTED, LEGITIMACY_MAX, LEGITIMACY_UNSTABLE, REFORM_AFTER_HOURS,
+    REFORM_LEGITIMACY_FLOOR, RESOURCE_DEPLETION_RADIUS, STARVATION_KCAL_THRESHOLD,
+    STARVATION_LIMIT_HOURS,
 };
 pub use grid::{
     FastRng, ResourceTotals, RoadLevel, Ruin, Structure, StructureKind, WorldGrid, COLS,

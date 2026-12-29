@@ -1,4 +1,6 @@
-use crate::collapse::{CampGovernance, CollapseCause, GovernanceForm, WorldHistoryEntry};
+use crate::collapse::{
+    CampGovernance, CollapseCause, GovernanceChange, GovernanceForm, WorldHistoryEntry,
+};
 use crate::grid::{FastRng, StructureKind, WorldGrid, COLS, ROWS};
 use crate::social::{
     CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, MoralAxis, MoralProfile,
@@ -375,6 +377,8 @@ pub struct Simulation {
     pub depletion_hours: Vec<u32>,
     pub deaths: Vec<DeathEntry>,
     pub camp_governance: Vec<CampGovernance>,
+    /// Append-only log of governance-form transitions (P0.3), with causes.
+    pub governance_history: Vec<GovernanceChange>,
 }
 
 impl Simulation {
@@ -497,8 +501,10 @@ impl Simulation {
                     legitimacy: 60.0,
                     holder: None,
                     crisis_hours: 0,
+                    reformed: false,
                 })
                 .collect(),
+            governance_history: Vec::new(),
         };
         sim.evaluate_leadership_and_faith();
         sim.evaluate_governance();
