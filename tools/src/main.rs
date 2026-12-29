@@ -16,6 +16,10 @@ struct Args {
     out: Option<String>,
     /// Repeatable observer whispers (card 5): `kind:human_id[:partner_id]`.
     whispers: Vec<String>,
+    /// Exact run length in in-world hours (card 6); overrides --years.
+    hours: Option<u64>,
+    /// Print an in-world heartbeat to stderr for long runs (card 6).
+    progress: bool,
 }
 
 impl Args {
@@ -27,6 +31,8 @@ impl Args {
             json: false,
             out: None,
             whispers: Vec::new(),
+            hours: None,
+            progress: false,
         };
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
@@ -54,6 +60,15 @@ impl Args {
                     args.whispers
                         .push(it.next().ok_or("--whisper requires a value")?);
                 }
+                "--hours" => {
+                    args.hours = Some(
+                        it.next()
+                            .ok_or("--hours requires a value")?
+                            .parse()
+                            .map_err(|_| "--hours: invalid u64")?,
+                    );
+                }
+                "--progress" => args.progress = true,
                 "--help" | "-h" => {
                     print_usage();
                     exit(0);
@@ -71,11 +86,13 @@ impl Args {
 fn print_usage() {
     println!(
         "Usage: tools [--seed <u64>] [--years <u32>] [--trace] [--json] [--out <path>]\
-         [--whisper <spec>]\n\
+         [--whisper <spec>] [--hours <u64>] [--progress]\n\
          \n\
          Options:\n\
          \x20 --seed <u64>   RNG seed (default 42)\n\
          \x20 --years <u32>  years to simulate (default 1)\n\
+         \x20 --hours <u64>  exact run length in hours (overrides --years)\n\
+         \x20 --progress     stderr heartbeat every in-world 30 days\n\
          \x20 --trace       print a per-hour line for every hour\n\
          \x20 --json        emit a machine-readable JSON report instead of human\n\
          \x20 --out <path>  write the report to a file (same format as stdout)\n\
@@ -122,15 +139,36 @@ fn main() {
         sim.apply_whisper(kind, a, b);
     }
 
-    let total_hours = 24 * 365 * args.years;
+    // Unbounded-time runs (card 6): --hours gives exact millennia-scale
+    // lengths; the in-world day counter (u32) caps runs at ~11.7M years.
+    let total_hours = match args.hours {
+        Some(h) => h,
+        None => 24 * 365 * u64::from(args.years),
+    };
+    if total_hours == 0 {
+        eprintln!("error: run length must be at least 1 hour");
+        exit(2);
+    }
+    if total_hours / 24 > u32::MAX as u64 {
+        eprintln!("error: run too long for the in-world day counter (max ~11.7M years)");
+        exit(2);
+    }
 
     let start = Instant::now();
     let mut timeline: Vec<TimelineEvent> = Vec::new();
     let mut violations = Vec::new();
     let mut prev = snapshot(&sim);
 
-    for _ in 0..total_hours {
+    for h in 0..total_hours {
         sim.step_hour();
+        if args.progress && h % (30 * 24) == 0 {
+            eprintln!(
+                "day {} hour {} — pop {}",
+                sim.day,
+                sim.hour,
+                sim.humans.len()
+            );
+        }
         let curr = snapshot(&sim);
         for ev in diff(&prev, &curr, &sim) {
             if args.trace {

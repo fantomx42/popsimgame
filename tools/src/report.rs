@@ -282,7 +282,7 @@ pub struct CampGovernanceReport {
 #[derive(Debug, Clone)]
 pub struct RunReport {
     pub seed: u64,
-    pub hours: u32,
+    pub hours: u64,
     pub days: u32,
     pub elapsed_secs: f64,
     pub ticks_per_sec: f64,

@@ -203,3 +203,33 @@ fn whispers_keep_runs_reproducible() {
         "same whispers must produce identical reports (minus timing)"
     );
 }
+
+#[test]
+fn hours_flag_and_progress_heartbeat() {
+    let out = tools_bin()
+        .arg("--hours")
+        .arg("720")
+        .arg("--progress")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("pop"),
+        "progress heartbeat must report population"
+    );
+}
+
+#[test]
+fn absurd_run_length_is_refused() {
+    let out = tools_bin()
+        .arg("--hours")
+        .arg("200000000000")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("day counter"),
+        "runs past the day counter must be refused"
+    );
+}
