@@ -89,9 +89,6 @@ const LS_KEY = "popsimgame-kanban-v2";
 const SEED = {
   columns: [
     { id:"backlog", title:"Backlog", cards:[
-      { id:uuid(), title:"1 · Emergent collapse mechanisms",
-        detail:"Rescoped 2026-12-07: governance-buffered collapse. Stressors (depletion, war, disease, migration) only collapse a camp when governance fails — well-governed populations survive. Multiple endogenous governance forms (elder council, shaman-theocracy, war chief, camp confederation, household autonomy) with legitimacy meters and crisis-driven transitions. Acceptance: dual-run — same stressor seed, divergent outcomes by governance form. Template: starvation-death mechanic (commit 7918cac); collapse.rs already has CollapseCause/WorldHistoryEntry/evaluate_collapse. Phases: P0.0 governance-v2 → P0.6 dual acceptance test.\nOld plan doc .hermes/plans/2026-12-03_220718-collapse-mechanisms.md is superseded (starvation+depletion only).\nTouches: sim-core/src/sim.rs, collapse.rs, social.rs, tools/src/report.rs",
-        tags:["sim-core","P0","governance"] },
       { id:uuid(), title:"2 · Ruins of collapsed societies",
         detail:"Physical, visible on the map.\nTouches: sim-core/src/grid.rs, social.rs, render/src/main.rs, tools/src/report.rs",
         tags:["sim-core","render","tools","P1"] },
@@ -135,6 +132,9 @@ const SEED = {
       { id:uuid(), title:"Starvation-death mechanic (sim-core)",
         detail:"Commit 7918cac. Reviewed: health drain 1.5/h below 800 kcal, DeathEntry(Starvation) log with single-record guard, human_dies_of_starvation passes. Gate green: fmt --check, clippy (4 pre-existing render warnings), 20 workspace tests.\n[done] 2026-12-07",
         tags:["sim-core","P0","spec:death-brief"] },
+      { id:uuid(), title:"Governance-buffered collapse (card 1 · P0.0–P0.6)",
+        detail:"Shipped 2026-12-28 overnight. Stressors (starvation, depletion, raids, fever, crowding) only collapse a camp when governance fails; five endogenous forms with legitimacy meters, crisis reform hysteresis, change log; tools reports per-camp governance + changes; dual-run acceptance pins divergence-by-governance; determinism bug (HashMap-order float sum) fixed and pinned by cli test. Commits: 0e902fb, ac7b444, a58677a, 3bdb524, 6b2ba9d, caedf80, 2758860. Gates: fmt, clippy clean, 15 sim-core + 8 integration + 6 cli tests, tools exit 0. Notes: .hermes/notes/2026-12-28_overnight.md\n[done] 2026-12-28",
+        tags:["sim-core","tools","P0","governance","done"] },
       { id:uuid(), title:"Clean stale notes (README / IDEAS.md)",
         detail:"Commit 352acb2. Reviewed: TODO.md In-work entries resolved, README test counts + tools example output synced, stale uncommitted note in IDEAS.md removed; verified against git status/log.\n[done] 2026-12-07",
         tags:["docs"] },
