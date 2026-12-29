@@ -96,3 +96,35 @@ fn report_shows_governance_divergence() {
         "report must print the governance-change log:\n{stdout}"
     );
 }
+
+#[test]
+fn same_seed_produces_byte_identical_json() {
+    let a = tools_bin().args(["--json"]).output().unwrap();
+    let b = tools_bin().args(["--json"]).output().unwrap();
+    assert!(
+        a.status.success(),
+        "{:?} {}",
+        a.status,
+        String::from_utf8_lossy(&a.stderr)
+    );
+    assert!(
+        b.status.success(),
+        "{:?} {}",
+        b.status,
+        String::from_utf8_lossy(&b.stderr)
+    );
+    // Wall-clock timing fields legitimately differ between runs; everything
+    // the simulation produced must be byte-identical for the same seed.
+    let strip = |json: &[u8]| -> String {
+        let text = String::from_utf8_lossy(json);
+        match text.find("\"era\":") {
+            Some(idx) => text[idx..].to_string(),
+            None => text.to_string(),
+        }
+    };
+    assert_eq!(
+        strip(&a.stdout),
+        strip(&b.stdout),
+        "same seed must produce identical simulation output"
+    );
+}

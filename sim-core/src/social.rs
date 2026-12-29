@@ -387,7 +387,13 @@ impl CultureAndPolitics {
         self.camp_diplomacy
             .insert(key, (cur + delta).clamp(5.0, 100.0));
         if !self.camp_diplomacy.is_empty() {
-            let sum: f32 = self.camp_diplomacy.values().sum();
+            // Sum in sorted key order: HashMap iteration order is randomized
+            // per process, and an unordered float sum would make mean
+            // diplomacy (and every downstream legitimacy target) differ
+            // between runs of the same seed.
+            let mut keys: Vec<_> = self.camp_diplomacy.keys().copied().collect();
+            keys.sort();
+            let sum: f32 = keys.iter().map(|k| self.camp_diplomacy[k]).sum();
             self.mean_diplomacy = (sum / self.camp_diplomacy.len() as f32).round() as u8;
         }
     }
