@@ -273,7 +273,7 @@ impl WorldGrid {
             }
         }
 
-        for r in 0..ROWS {
+        for (r, &river_half_w) in river_half.iter().enumerate() {
             let ny = (r as f32 / ROWS as f32) * 2.0 - 1.0;
 
             for c in 0..COLS {
@@ -293,7 +293,7 @@ impl WorldGrid {
                     + 0.12;
 
                 let dist_river = river_dist[idx] as f32;
-                let valley_width = river_half[r] + 9.0;
+                let valley_width = river_half_w + 9.0;
                 let carve = (1.0 - dist_river / valley_width).max(0.0);
                 el -= carve * 0.55;
                 el = el.clamp(0.02, 0.98);

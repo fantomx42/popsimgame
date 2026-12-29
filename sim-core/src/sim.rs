@@ -511,7 +511,7 @@ impl Simulation {
         if self.hour >= 24 {
             self.hour = 0;
             self.day += 1;
-            if self.day % 30 == 0 {
+            if self.day.is_multiple_of(30) {
                 for age in &mut self.humans.age_years {
                     *age += 1;
                 }
@@ -1257,8 +1257,7 @@ mod tests {
         let c = warm.humans.c[idx];
         let target = find_passable_2away(&warm, r, c).expect("no passable cell 2 away");
         for sim in [&mut warm, &mut cold] {
-            sim.grid.road_level[WorldGrid::idx(r as i32, c as i32)] =
-                crate::grid::RoadLevel::StoneRoad;
+            sim.grid.road_level[WorldGrid::idx(r, c)] = crate::grid::RoadLevel::StoneRoad;
             sim.humans.target_r[idx] = target.0;
             sim.humans.target_c[idx] = target.1;
             sim.rng = FastRng::new(7);
@@ -1334,7 +1333,7 @@ mod tests {
         cloaked.humans.gear[0].cloak = true;
         cloaked.humans.warmth[0] = 50.0;
         bare.humans.warmth[0] = 50.0;
-        let idx = WorldGrid::idx(cloaked.humans.r[0] as i32, cloaked.humans.c[0] as i32);
+        let idx = WorldGrid::idx(cloaked.humans.r[0], cloaked.humans.c[0]);
         cloaked.grid.effective_temp[idx] = 8.0;
         bare.grid.effective_temp[idx] = 8.0;
         cloaked.stage_physiology();

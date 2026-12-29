@@ -80,7 +80,7 @@ struct VulkanApp {
 
 struct VkState {
     _entry: Entry,
-    instance: Instance,
+    _instance: Instance,
     surface_loader: khr::surface::Instance,
     surface: vk::SurfaceKHR,
     pdevice: vk::PhysicalDevice,
@@ -259,7 +259,7 @@ impl VkState {
 
         Self {
             _entry: entry,
-            instance,
+            _instance: instance,
             surface_loader,
             surface,
             pdevice,
@@ -527,7 +527,7 @@ impl VulkanApp {
                         let pottery = self.sim.humans.gear.iter().filter(|g| g.pottery).count();
                         let metal = self.sim.humans.gear.iter().filter(|g| g.metal).count();
                         let warmth_sum: f32 = self.sim.humans.warmth.iter().sum();
-                        let avg_warmth = if self.sim.humans.len() > 0 { warmth_sum / self.sim.humans.len() as f32 } else { 0.0 };
+                        let avg_warmth = if !self.sim.humans.is_empty() { warmth_sum / self.sim.humans.len() as f32 } else { 0.0 };
                         let low_warmth = self.sim.humans.warmth.iter().filter(|&&w| w < 40.0).count();
                         ui.label(format!(
                             "Crafted Tools: {tools} | Woven Cloaks: {cloaks} | Fired Pottery: {pottery} | Smelted Metal: {metal} | Avg Warmth {avg_warmth:.0}% | Low Warmth (<40): {low_warmth}"
@@ -800,7 +800,7 @@ impl VulkanApp {
                                     self.sim.humans.c[j] as f32,
                                     self.sim.humans.r[j] as f32,
                                 );
-                                painter.line_segment([p_i, p_j], Stroke::new(1.5, col));
+                                painter.line_segment([p_i, p_j], Stroke::new(1.5_f32, col));
                             }
                         }
                     }
@@ -814,7 +814,7 @@ impl VulkanApp {
                 let radius = (0.75 * base_scale).max(3.0);
 
                 if id == self.selected_human_id {
-                    painter.circle_stroke(pos, radius * 1.8, Stroke::new(1.5, Color32::WHITE));
+                    painter.circle_stroke(pos, radius * 1.8, Stroke::new(1.5_f32, Color32::WHITE));
                 }
 
                 let [r, g, b, a] = if self.active_layer == MapLayer::Religion {

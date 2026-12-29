@@ -63,8 +63,7 @@ pub fn diff(prev: &TickSnapshot, curr: &TickSnapshot, sim: &Simulation) -> Vec<T
     let mut events = Vec::new();
 
     if curr.structures_len > prev.structures_len {
-        for idx in prev.structures_len..curr.structures_len {
-            let s = &sim.grid.structures[idx];
+        for s in &sim.grid.structures[prev.structures_len..curr.structures_len] {
             events.push(TimelineEvent {
                 day: curr.day,
                 hour: curr.hour,
@@ -342,7 +341,7 @@ fn json_event_kind(kind: &EventKind) -> &'static str {
 
 pub fn to_json(report: &RunReport) -> String {
     let mut s = String::new();
-    s.push_str("{");
+    s.push('{');
     s.push_str(&format!("\"seed\":{},", report.seed));
     s.push_str(&format!("\"hours\":{},", report.hours));
     s.push_str(&format!("\"days\":{},", report.days));
@@ -413,9 +412,9 @@ pub fn to_json(report: &RunReport) -> String {
             r.id, r.kind.label(), r.r, r.c, r.camp_id, r.collapsed_day, r.integrity
         ));
     }
-    s.push_str("]");
+    s.push(']');
 
-    s.push_str("}");
+    s.push('}');
     s
 }
 
