@@ -752,6 +752,18 @@ impl VulkanApp {
                 _ => {}
             }
 
+            // 4a. Ruins of collapsed camps: physical remnants, faded by decay
+            // integrity so the viewer can read how long a site has been dead.
+            for ru in &self.sim.grid.ruins {
+                let pos = to_screen(ru.c as f32, ru.r as f32);
+                let alpha = (ru.integrity.clamp(0.0, 1.0) * 210.0) as u8;
+                painter.circle_filled(
+                    pos,
+                    (0.55 * base_scale).max(2.0),
+                    Color32::from_rgba_unmultiplied(100, 116, 139, alpha),
+                );
+            }
+
             // 4. Village Structures
             for st in &self.sim.grid.structures {
                 let pos = to_screen(st.c as f32, st.r as f32);
@@ -849,6 +861,7 @@ impl VulkanApp {
                             ui.label("• Clan Folk (Faction Tunic)");
                             ui.label("• Wild Fauna (Aurochs / Bees)");
                             ui.label("• Village Hearth / Hut / Kiln");
+                            ui.label("• Ruins of collapsed camps (faded by decay)");
                             ui.label("• Footpath → Dirt Track → Stone Road");
                         });
                     }
