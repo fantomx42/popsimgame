@@ -319,6 +319,34 @@ pub struct SocialBond {
     pub rival: bool,
 }
 
+/// A cultural effect that outlives the camp that created it (card 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LegacyKind {
+    /// A prohibition remembered from a fall.
+    Taboo,
+    /// A practice the fallen camp's craft or ritual seeded elsewhere.
+    Tradition,
+}
+
+impl LegacyKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Taboo => "taboo",
+            Self::Tradition => "tradition",
+        }
+    }
+}
+
+/// One persistent cultural effect, with its provenance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LegacyEntry {
+    pub kind: LegacyKind,
+    pub camp_id: usize,
+    pub day: u32,
+    pub hour: u32,
+    pub text: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct CultureAndPolitics {
     pub current_era: HistoricalEra,
@@ -332,6 +360,10 @@ pub struct CultureAndPolitics {
     pub quarrels: u32,
     pub camp_diplomacy: HashMap<(usize, usize), f32>,
     pub mean_diplomacy: u8,
+    /// Cultural effects that outlive the camps that created them (card 3):
+    /// taboos and traditions recorded when a camp falls. Nothing removes
+    /// these — knowledge fade (card 4) will decay them later.
+    pub legacy: Vec<LegacyEntry>,
 }
 
 impl Default for CultureAndPolitics {
@@ -354,6 +386,7 @@ impl Default for CultureAndPolitics {
             quarrels: 0,
             camp_diplomacy: HashMap::new(),
             mean_diplomacy: 74,
+            legacy: Vec::new(),
         }
     }
 }
@@ -424,6 +457,24 @@ impl CultureAndPolitics {
         } else {
             None
         }
+    }
+
+    /// Record a cultural effect that persists after a camp's fall (card 3).
+    pub fn record_legacy(
+        &mut self,
+        kind: LegacyKind,
+        camp_id: usize,
+        day: u32,
+        hour: u32,
+        text: &str,
+    ) {
+        self.legacy.push(LegacyEntry {
+            kind,
+            camp_id,
+            day,
+            hour,
+            text: text.to_string(),
+        });
     }
 
     pub fn evaluate_era(&mut self, disc: &DiscoveryState, pop_count: usize, stone_roads: usize) {

@@ -19,6 +19,7 @@ pub use sim::{
     WildFauna, CLAN_FACTIONS,
 };
 pub use social::{
-    CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, HistoricalEra, MoralAxis,
-    MoralProfile, RecipeKind, ResourceKind, SocialBond, MILESTONES,
+    CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, HistoricalEra,
+    LegacyEntry, LegacyKind, MoralAxis, MoralProfile, RecipeKind, ResourceKind, SocialBond,
+    MILESTONES,
 };

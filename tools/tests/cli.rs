@@ -128,3 +128,14 @@ fn same_seed_produces_byte_identical_json() {
         "same seed must produce identical simulation output"
     );
 }
+
+#[test]
+fn report_includes_legacy_section() {
+    let out = tools_bin().output().unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("Legacy ("),
+        "report must carry the cultural-legacy section"
+    );
+}

@@ -1,7 +1,9 @@
 //! Reporting for the tools crate: per-hour snapshots, timeline events, spacing
 //! violations, and JSON/human report emission.
 
-use sim_core::{CampStress, GovernanceChange, Ruin, Simulation, WorldHistoryEntry};
+#[cfg(test)]
+use sim_core::LegacyKind;
+use sim_core::{CampStress, GovernanceChange, LegacyEntry, Ruin, Simulation, WorldHistoryEntry};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEvent {
@@ -300,6 +302,8 @@ pub struct RunReport {
     pub governance: Vec<CampGovernanceReport>,
     /// Append-only log of governance-form transitions (P0.3/P0.5).
     pub governance_changes: Vec<GovernanceChange>,
+    /// Cultural effects that outlive their camps (card 3).
+    pub legacy: Vec<LegacyEntry>,
     pub ruins: Vec<Ruin>,
 }
 
@@ -461,6 +465,22 @@ pub fn to_json(report: &RunReport) -> String {
     }
     s.push_str("],");
 
+    s.push_str("\"legacy\":[");
+    for (i, e) in report.legacy.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"kind\":\"{}\",\"camp_id\":{},\"day\":{},\"hour\":{},\"text\":\"{}\"}}",
+            e.kind.label(),
+            e.camp_id,
+            e.day,
+            e.hour,
+            json_escape(&e.text)
+        ));
+    }
+    s.push_str("],");
+
     s.push_str("\"ruins\":[");
     for (i, r) in report.ruins.iter().enumerate() {
         if i > 0 {
@@ -585,6 +605,22 @@ pub fn to_human(report: &RunReport) -> String {
                 c.from.label(),
                 c.to.label(),
                 c.cause.label()
+            ));
+        }
+    }
+
+    s.push_str(&format!("\nLegacy ({} entries):\n", report.legacy.len()));
+    if report.legacy.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for e in &report.legacy {
+            s.push_str(&format!(
+                "  Camp {} — {} (day {}, hour {}): {}\n",
+                e.camp_id,
+                e.kind.label(),
+                e.day,
+                e.hour,
+                e.text
             ));
         }
     }
@@ -716,7 +752,25 @@ mod report_tests {
                 collapsed_hour: 12,
                 integrity: 0.8,
             }],
+            legacy: vec![LegacyEntry {
+                kind: LegacyKind::Taboo,
+                camp_id: 1,
+                day: 3,
+                hour: 12,
+                text: "Taboo of the Empty Granary".into(),
+            }],
         }
+    }
+
+    #[test]
+    fn legacy_section_renders_in_both_formats() {
+        let report = sample_report();
+        let json = to_json(&report);
+        assert!(json.contains("\"legacy\":["));
+        assert!(json.contains("\"kind\":\"taboo\""));
+        let human = to_human(&report);
+        assert!(human.contains("Legacy (1 entries):"));
+        assert!(human.contains("Taboo of the Empty Granary"));
     }
 
     #[test]

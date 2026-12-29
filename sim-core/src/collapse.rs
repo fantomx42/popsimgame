@@ -13,8 +13,9 @@
 
 #[cfg(test)]
 use crate::grid::RUIN_DECAY_HOURS;
-use crate::grid::{WorldGrid, COLS, ROWS};
+use crate::grid::{StructureKind, WorldGrid, COLS, ROWS};
 use crate::sim::{Disease, DiseaseKind, FoundingCamp, Simulation};
+use crate::LegacyKind;
 
 /// Mean kcal of living humans in a camp below which starvation counter ticks.
 pub const STARVATION_KCAL_THRESHOLD: f32 = 500.0;
@@ -167,10 +168,45 @@ impl Simulation {
             camp_id,
             cause,
         });
+        // Cultural legacy (card 3): taboos and traditions outlive the camp.
+        // Computed while the camp's structures still stand — the dominant
+        // craft becomes the tradition the fallen camp seeds.
+        let camp_label = self.camps[camp_id].faction.name.to_string();
+        let mut kind_counts: Vec<(StructureKind, usize)> = Vec::new();
+        for st in &self.grid.structures {
+            if st.camp_id != camp_id {
+                continue;
+            }
+            match kind_counts.iter_mut().find(|(kind, _)| *kind == st.kind) {
+                Some(entry) => entry.1 += 1,
+                None => kind_counts.push((st.kind, 1)),
+            }
+        }
+        kind_counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.label().cmp(b.0.label())));
+        let taboo = match cause {
+            CollapseCause::Starvation => "Taboo of the Empty Granary — the fallen starved beside standing cisterns; share every harvest",
+            CollapseCause::ResourceDepletion => "Taboo of the Stripped Ground — the fallen burned the last grove; leave one grove standing",
+            CollapseCause::GovernanceFailure => "Taboo of the Hollow Council — the fallen spoke and no answer came; every voice must be heard",
+        };
+        self.culture
+            .record_legacy(LegacyKind::Taboo, camp_id, self.day, self.hour, taboo);
+        if let Some((kind, _)) = kind_counts.first() {
+            let tradition = format!(
+                "Tradition of the {} — the {} craft endures in the children's hands",
+                camp_label,
+                kind.label()
+            );
+            self.culture.record_legacy(
+                LegacyKind::Tradition,
+                camp_id,
+                self.day,
+                self.hour,
+                &tradition,
+            );
+        }
         // Physical remnant: convert the camp's structures into decaying ruins.
         self.grid.place_ruins_for_camp(camp_id, self.day, self.hour);
         // Folklore: record a story about the fall.
-        let camp_label = self.camps[camp_id].faction.name.to_string();
         self.culture
             .record_collapse_lore(&camp_label, cause.label());
     }
@@ -1020,12 +1056,39 @@ mod tests {
             !sim.grid.structures.iter().any(|s| s.camp_id == 1),
             "collapsed camp structures must be freed"
         );
+        // Card 3: the fall leaves cultural legacy behind, and it persists
+        // beyond the physical decay window (knowledge fade is card 4).
+        let legacy_before = sim.culture.legacy.len();
+        assert!(legacy_before >= 2, "collapse must leave legacy entries");
+        assert!(
+            sim.culture.legacy.iter().all(|e| e.camp_id == 1),
+            "legacy entries must carry their camp's provenance"
+        );
+        assert!(
+            sim.culture
+                .legacy
+                .iter()
+                .any(|e| e.kind == LegacyKind::Taboo),
+            "collapse must leave a taboo"
+        );
+        assert!(
+            sim.culture
+                .legacy
+                .iter()
+                .any(|e| e.kind == LegacyKind::Tradition),
+            "collapse must leave the camp's tradition"
+        );
         for _ in 0..RUIN_DECAY_HOURS {
             sim.grid.decay_ruins();
         }
         assert!(
             sim.grid.ruins.is_empty(),
             "ruins must fade away after the decay window"
+        );
+        assert_eq!(
+            sim.culture.legacy.len(),
+            legacy_before,
+            "cultural legacy must persist past the ruin decay window"
         );
     }
 
