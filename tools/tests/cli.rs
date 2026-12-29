@@ -139,3 +139,67 @@ fn report_includes_legacy_section() {
         "report must carry the cultural-legacy section"
     );
 }
+
+#[test]
+fn whisper_flag_appears_in_report() {
+    let out = tools_bin()
+        .arg("--whisper")
+        .arg("honor:1")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("Whispers (1 spent):"),
+        "report must log the spent whisper"
+    );
+}
+
+#[test]
+fn unknown_whisper_kind_is_a_usage_error() {
+    let out = tools_bin()
+        .arg("--whisper")
+        .arg("magic:1")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("unknown whisper kind"),
+        "bad whisper kind must be a usage error"
+    );
+}
+
+#[test]
+fn whispers_keep_runs_reproducible() {
+    let a = tools_bin()
+        .arg("--whisper")
+        .arg("counsel:1")
+        .arg("--json")
+        .output()
+        .unwrap();
+    let b = tools_bin()
+        .arg("--whisper")
+        .arg("counsel:1")
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(a.status.success() && b.status.success());
+    // Timing fields vary run to run; everything else must be byte-identical.
+    fn strip_timing(json: &[u8]) -> Vec<u8> {
+        let text = String::from_utf8_lossy(json).into_owned();
+        let mut out = String::with_capacity(text.len());
+        for line in text.lines() {
+            if line.contains("ticks_per_sec") || line.contains("elapsed_secs") {
+                continue;
+            }
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.into_bytes()
+    }
+    assert_eq!(
+        strip_timing(&a.stdout),
+        strip_timing(&b.stdout),
+        "same whispers must produce identical reports (minus timing)"
+    );
+}

@@ -856,6 +856,23 @@ impl VulkanApp {
                             self.sim.day, self.sim.hour, temp
                         ));
                     });
+                    ui.horizontal(|ui| {
+                        ui.label(format!("whispers left: {}", self.sim.whisper_budget));
+                        if let Some(idx) = self.sim.humans.index_of(self.selected_human_id) {
+                            let id = self.sim.humans.ids[idx];
+                            if ui.button("Whisper: quiet honor").clicked() {
+                                self.sim
+                                    .apply_whisper(sim_core::WhisperKind::QuietHonor, id, id);
+                            }
+                            if ui.button("Whisper: steady counsel").clicked() {
+                                self.sim.apply_whisper(
+                                    sim_core::WhisperKind::SteadyCounsel,
+                                    id,
+                                    id,
+                                );
+                            }
+                        }
+                    });
                     if self.show_key {
                         egui::Frame::popup(ui.style()).show(ui, |ui| {
                             ui.label("• Clan Folk (Faction Tunic)");

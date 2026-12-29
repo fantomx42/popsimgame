@@ -17,7 +17,10 @@ use crate::grid::{StructureKind, WorldGrid, COLS, ROWS};
 use crate::sim::{Disease, DiseaseKind, FoundingCamp, Simulation};
 use crate::LegacyKind;
 #[cfg(test)]
-use crate::{RecipeKind, KNOWLEDGE_FADE_HOURS, LEGACY_FADE_HOURS};
+use crate::{
+    RecipeKind, WhisperKind, KNOWLEDGE_FADE_HOURS, LEGACY_FADE_HOURS, WHISPERS_PER_DAY,
+    WHISPER_MAGNITUDE,
+};
 
 /// Mean kcal of living humans in a camp below which starvation counter ticks.
 pub const STARVATION_KCAL_THRESHOLD: f32 = 500.0;
@@ -1092,6 +1095,62 @@ mod tests {
             legacy_before,
             "cultural legacy must persist past the ruin decay window"
         );
+    }
+
+    /// Card 5: whispers are bounded nudges — the daily budget caps spend,
+    /// the magnitude caps the nudge, invalid targets are refused, and every
+    /// spend lands in the audit log.
+    #[test]
+    fn whispers_are_bounded_nudges() {
+        let mut sim = Simulation::new(11);
+        // Find a bonded pair for the kinship whisper.
+        let pair: Option<(u32, u32)> = (0..sim.humans.len()).find_map(|i| {
+            sim.humans.bonds[i]
+                .keys()
+                .next()
+                .map(|peer_id| (sim.humans.ids[i], *peer_id))
+        });
+        let (a, b) = pair.expect("founding humans start bonded");
+        let ia = sim.humans.index_of(a).unwrap();
+        let ib = sim.humans.index_of(b).unwrap();
+        let camp = sim.humans.camp_id[ia];
+        let leg0 = sim.camp_governance[camp].legitimacy;
+        let rep0 = sim.humans.reputation[ia];
+        let trust0 = sim.humans.bonds[ia][&sim.humans.ids[ib]].trust;
+
+        assert!(sim.apply_whisper(WhisperKind::SteadyCounsel, a, a));
+        assert!(sim.apply_whisper(WhisperKind::EncourageKinship, a, b));
+        assert!(sim.apply_whisper(WhisperKind::QuietHonor, a, a));
+        assert!(
+            !sim.apply_whisper(WhisperKind::QuietHonor, a, a),
+            "daily budget must cap spend"
+        );
+        assert!(
+            !sim.apply_whisper(WhisperKind::QuietHonor, 99_999, 99_999),
+            "invalid targets must be refused"
+        );
+
+        assert!(
+            (sim.camp_governance[camp].legitimacy - leg0 - WHISPER_MAGNITUDE).abs() < 1e-4,
+            "counsel nudges legitimacy by exactly the cap"
+        );
+        assert_eq!(
+            sim.humans.reputation[ia],
+            (rep0 + WHISPER_MAGNITUDE as u8).min(100),
+            "honor nudges reputation by the cap"
+        );
+        let bond = &sim.humans.bonds[ia][&sim.humans.ids[ib]];
+        assert!(
+            (bond.trust - trust0 - WHISPER_MAGNITUDE).abs() < 1e-4,
+            "kinship nudges trust by the cap"
+        );
+        assert_eq!(sim.whisper_log.len(), 3, "every spend is logged");
+
+        // The budget refills at the next in-world day.
+        for _ in 0..24 {
+            sim.step_hour();
+        }
+        assert_eq!(sim.whisper_budget, WHISPERS_PER_DAY);
     }
 
     /// Card 4: memory fades — a legacy entry reaches the forgotten list

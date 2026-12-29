@@ -16,7 +16,7 @@ pub use grid::{
 };
 pub use sim::{
     ActionKind, ClanFaction, FaunaKind, FoundingCamp, Gear, HumanPopulation, Inventory, Simulation,
-    WildFauna, CLAN_FACTIONS,
+    WhisperKind, WhisperLog, WildFauna, CLAN_FACTIONS, WHISPERS_PER_DAY, WHISPER_MAGNITUDE,
 };
 pub use social::{
     CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, HistoricalEra,

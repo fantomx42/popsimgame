@@ -4,7 +4,8 @@
 #[cfg(test)]
 use sim_core::LegacyKind;
 use sim_core::{
-    CampStress, GovernanceChange, LegacyEntry, RecipeKind, Ruin, Simulation, WorldHistoryEntry,
+    CampStress, GovernanceChange, LegacyEntry, RecipeKind, Ruin, Simulation, WhisperLog,
+    WorldHistoryEntry,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -310,6 +311,8 @@ pub struct RunReport {
     pub forgotten_legacy: Vec<LegacyEntry>,
     /// Recipes forgotten since the run began (card 4).
     pub forgotten_recipes: Vec<RecipeKind>,
+    /// Observer whispers spent during the run (card 5).
+    pub whispers: Vec<WhisperLog>,
     pub ruins: Vec<Ruin>,
 }
 
@@ -511,6 +514,22 @@ pub fn to_json(report: &RunReport) -> String {
     }
     s.push_str("],");
 
+    s.push_str("\"whispers\":[");
+    for (i, w) in report.whispers.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"day\":{},\"hour\":{},\"kind\":\"{}\",\"target_a\":{},\"target_b\":{}}}",
+            w.day,
+            w.hour,
+            w.kind.label(),
+            w.target_a,
+            w.target_b
+        ));
+    }
+    s.push_str("],");
+
     s.push_str("\"ruins\":[");
     for (i, r) in report.ruins.iter().enumerate() {
         if i > 0 {
@@ -685,6 +704,22 @@ pub fn to_human(report: &RunReport) -> String {
         }
     }
 
+    s.push_str(&format!("\nWhispers ({} spent):\n", report.whispers.len()));
+    if report.whispers.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for w in &report.whispers {
+            s.push_str(&format!(
+                "  day {}, hour {} — {} (targets {}, {})\n",
+                w.day,
+                w.hour,
+                w.kind.label(),
+                w.target_a,
+                w.target_b
+            ));
+        }
+    }
+
     s.push_str(&format!("\nRuins ({} remaining):\n", report.ruins.len()));
     if report.ruins.is_empty() {
         s.push_str("  (none)\n");
@@ -822,6 +857,7 @@ mod report_tests {
             }],
             forgotten_legacy: Vec::new(),
             forgotten_recipes: Vec::new(),
+            whispers: Vec::new(),
         }
     }
 

@@ -14,6 +14,8 @@ struct Args {
     trace: bool,
     json: bool,
     out: Option<String>,
+    /// Repeatable observer whispers (card 5): `kind:human_id[:partner_id]`.
+    whispers: Vec<String>,
 }
 
 impl Args {
@@ -24,6 +26,7 @@ impl Args {
             trace: false,
             json: false,
             out: None,
+            whispers: Vec::new(),
         };
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
@@ -47,6 +50,10 @@ impl Args {
                 "--out" => {
                     args.out = Some(it.next().ok_or("--out requires a path")?);
                 }
+                "--whisper" => {
+                    args.whispers
+                        .push(it.next().ok_or("--whisper requires a value")?);
+                }
                 "--help" | "-h" => {
                     print_usage();
                     exit(0);
@@ -63,7 +70,8 @@ impl Args {
 
 fn print_usage() {
     println!(
-        "Usage: tools [--seed <u64>] [--years <u32>] [--trace] [--json] [--out <path>]\n\
+        "Usage: tools [--seed <u64>] [--years <u32>] [--trace] [--json] [--out <path>]\
+         [--whisper <spec>]\n\
          \n\
          Options:\n\
          \x20 --seed <u64>   RNG seed (default 42)\n\
@@ -71,6 +79,7 @@ fn print_usage() {
          \x20 --trace       print a per-hour line for every hour\n\
          \x20 --json        emit a machine-readable JSON report instead of human\n\
          \x20 --out <path>  write the report to a file (same format as stdout)\n\
+         \x20 --whisper <spec>  observer nudge: kind:id[:partner] — counsel, kinship, honor\n\
          \x20 --help        show this help"
     );
 }
@@ -86,6 +95,33 @@ fn main() {
     };
 
     let mut sim = Simulation::new(args.seed);
+
+    // Observer whispers (card 5): bounded nudges, applied at hour 0 so runs
+    // stay reproducible. Unknown kinds are a usage error.
+    for spec in &args.whispers {
+        let parts: Vec<&str> = spec.split(':').collect();
+        let kind = match parts[0] {
+            "counsel" => sim_core::WhisperKind::SteadyCounsel,
+            "kinship" => sim_core::WhisperKind::EncourageKinship,
+            "honor" => sim_core::WhisperKind::QuietHonor,
+            other => {
+                eprintln!("error: unknown whisper kind: {other}");
+                print_usage();
+                exit(2);
+            }
+        };
+        let a = parts
+            .get(1)
+            .and_then(|s| s.parse().ok())
+            .ok_or(format!("--whisper {spec}: missing human id"))
+            .unwrap_or_else(|e| {
+                eprintln!("error: {e}");
+                exit(2);
+            });
+        let b = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(a);
+        sim.apply_whisper(kind, a, b);
+    }
+
     let total_hours = 24 * 365 * args.years;
 
     let start = Instant::now();
@@ -169,6 +205,7 @@ fn main() {
         legacy: sim.culture.legacy.clone(),
         forgotten_legacy: sim.culture.forgotten_legacy.clone(),
         forgotten_recipes: sim.discovery.forgotten_recipes.clone(),
+        whispers: sim.whisper_log.clone(),
         ruins: sim.grid.ruins.clone(),
     };
 

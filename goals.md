@@ -22,5 +22,9 @@ and being able to say *why*. Time is unbounded.
 ## Open questions
 - What collapse mechanisms do we model first?
 - How long should runs be — years, centuries, millennia?
-- Whisper-intervention scope: what can the player nudge, and how strong can a nudge be?
+- ~~Whisper-intervention scope~~ — resolved (card 5): the observer may nudge a
+  camp's governance legitimacy (steady counsel), one *existing* bond's trust and
+  affinity (encouraged kinship), or one human's reputation (quiet honor).
+  Bounds: 3 whispers per in-world day, ±5 per meter, invalid targets refused,
+  every spend audited in `whisper_log` so runs stay reproducible.
 - How should ruins/knowledge-fade work mechanically (decay rate, visible decay, persistence)?

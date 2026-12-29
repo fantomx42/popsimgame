@@ -361,6 +361,44 @@ impl WildFauna {
     }
 }
 
+/// A small nudge from the observer (card 5). Whispers are bounded three ways
+/// — a daily budget, a small magnitude cap, and an audit log — so the player
+/// can nudge the world without ever commanding it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhisperKind {
+    /// Steady counsel: a sliver of legitimacy for one camp's governance.
+    SteadyCounsel,
+    /// Encouraged kinship: a sliver of trust and affinity on one existing bond.
+    EncourageKinship,
+    /// Quiet honor: a sliver of reputation for one human.
+    QuietHonor,
+}
+
+impl WhisperKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SteadyCounsel => "steady counsel",
+            Self::EncourageKinship => "encouraged kinship",
+            Self::QuietHonor => "quiet honor",
+        }
+    }
+}
+
+/// Whispers the observer may spend per in-world day (card 5).
+pub const WHISPERS_PER_DAY: u32 = 3;
+/// How far a single nudge may move a meter (card 5: never omnipotent).
+pub const WHISPER_MAGNITUDE: f32 = 5.0;
+
+/// One spent whisper, for the audit log and reproducible runs.
+#[derive(Clone, Debug)]
+pub struct WhisperLog {
+    pub day: u32,
+    pub hour: u32,
+    pub kind: WhisperKind,
+    pub target_a: u32,
+    pub target_b: u32,
+}
+
 pub struct Simulation {
     pub day: u32,
     pub hour: u32,
@@ -377,6 +415,10 @@ pub struct Simulation {
     pub depletion_hours: Vec<u32>,
     pub deaths: Vec<DeathEntry>,
     pub camp_governance: Vec<CampGovernance>,
+    /// Whispers left today (card 5); refilled each in-world day.
+    pub whisper_budget: u32,
+    /// Audit log of spent whispers (card 5) — makes runs reproducible.
+    pub whisper_log: Vec<WhisperLog>,
     /// Append-only log of governance-form transitions (P0.3), with causes.
     pub governance_history: Vec<GovernanceChange>,
     /// Per-camp stressor state, recomputed hourly by `evaluate_stressors`
@@ -498,6 +540,8 @@ impl Simulation {
             starvation_hours: vec![0; camp_count],
             depletion_hours: vec![0; camp_count],
             deaths: Vec::new(),
+            whisper_budget: WHISPERS_PER_DAY,
+            whisper_log: Vec::new(),
             camp_governance: (0..camp_count)
                 .map(|_| CampGovernance {
                     form: GovernanceForm::HouseholdAutonomy,
@@ -515,12 +559,58 @@ impl Simulation {
         sim
     }
 
+    /// Spend one whisper from the daily budget (card 5). Returns false when
+    /// the budget is spent or the target is invalid — a whisper nudges,
+    /// it never forces anything into existence.
+    pub fn apply_whisper(&mut self, kind: WhisperKind, a: u32, b: u32) -> bool {
+        if self.whisper_budget == 0 {
+            return false;
+        }
+        let Some(ia) = self.humans.index_of(a) else {
+            return false;
+        };
+        match kind {
+            WhisperKind::SteadyCounsel => {
+                let camp = self.humans.camp_id[ia];
+                if camp >= self.camp_governance.len() {
+                    return false;
+                }
+                self.camp_governance[camp].legitimacy =
+                    (self.camp_governance[camp].legitimacy + WHISPER_MAGNITUDE).clamp(0.0, 100.0);
+            }
+            WhisperKind::EncourageKinship => {
+                let Some(ib) = self.humans.index_of(b) else {
+                    return false;
+                };
+                let Some(bond) = self.humans.bonds[ia].get_mut(&self.humans.ids[ib]) else {
+                    return false;
+                };
+                bond.trust = (bond.trust + WHISPER_MAGNITUDE).clamp(0.0, 100.0);
+                bond.affinity = (bond.affinity + WHISPER_MAGNITUDE).clamp(0.0, 100.0);
+            }
+            WhisperKind::QuietHonor => {
+                self.humans.reputation[ia] =
+                    (self.humans.reputation[ia] as u32 + WHISPER_MAGNITUDE as u32).min(100) as u8;
+            }
+        }
+        self.whisper_budget -= 1;
+        self.whisper_log.push(WhisperLog {
+            day: self.day,
+            hour: self.hour,
+            kind,
+            target_a: a,
+            target_b: b,
+        });
+        true
+    }
+
     /// Executes one full deterministic hourly simulation tick across 6 explicit stages.
     pub fn step_hour(&mut self) {
         self.hour += 1;
         if self.hour >= 24 {
             self.hour = 0;
             self.day += 1;
+            self.whisper_budget = WHISPERS_PER_DAY;
             if self.day.is_multiple_of(30) {
                 for age in &mut self.humans.age_years {
                     *age += 1;
