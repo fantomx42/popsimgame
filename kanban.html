@@ -89,9 +89,6 @@ const LS_KEY = "popsimgame-kanban-v2";
 const SEED = {
   columns: [
     { id:"backlog", title:"Backlog", cards:[
-      { id:uuid(), title:"3 · Cultural effects persist after collapse",
-        detail:"Traditions, taboos, folklore that outlive the fall.\nTouches: sim-core/src/social.rs",
-        tags:["sim-core","P1"] },
       { id:uuid(), title:"4 · Knowledge fades over time",
         detail:"Tech/skills decay; what is remembered vs forgotten.\nTouches: sim-core/src/social.rs, sim.rs",
         tags:["sim-core","P2"] },
@@ -135,6 +132,9 @@ const SEED = {
       { id:uuid(), title:"Ruins of collapsed societies (card 2)",
         detail:"Shipped 2026-12-28 overnight. Collapse frees a camp's structures into indexed ruins (cells freed, ruin_grid set), ruins fade over ~2y decay window, tools report lists them; render now draws them (slate circles, alpha = integrity) with a legend entry; sim-core test pins the lifecycle (place → fade). Commits: 972d1e4, 16bddbe.\n[done] 2026-12-28",
         tags:["sim-core","render","tools","P1","done"] },
+      { id:uuid(), title:"Cultural effects persist after collapse (card 3)",
+        detail:"Shipped 2026-12-28 overnight. Typed legacy registry (LegacyEntry: taboo + tradition) recorded at collapse with provenance; taboo from collapse cause, tradition from dominant craft; folklore Lay-of-the-Fallen stories already persisted; tools report Legacy section (human+JSON); tests pin persistence past ruin decay. Commit: c4b3dba.\n[done] 2026-12-28",
+        tags:["sim-core","tools","P1","done"] },
       { id:uuid(), title:"Clean stale notes (README / IDEAS.md)",
         detail:"Commit 352acb2. Reviewed: TODO.md In-work entries resolved, README test counts + tools example output synced, stale uncommitted note in IDEAS.md removed; verified against git status/log.\n[done] 2026-12-07",
         tags:["docs"] },
