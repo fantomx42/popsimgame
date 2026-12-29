@@ -167,6 +167,8 @@ fn main() {
             .collect(),
         governance_changes: sim.governance_history.clone(),
         legacy: sim.culture.legacy.clone(),
+        forgotten_legacy: sim.culture.forgotten_legacy.clone(),
+        forgotten_recipes: sim.discovery.forgotten_recipes.clone(),
         ruins: sim.grid.ruins.clone(),
     };
 

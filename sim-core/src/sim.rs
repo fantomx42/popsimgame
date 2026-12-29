@@ -558,6 +558,11 @@ impl Simulation {
 
         // Stage 7: Ruins decay — collapsed-camp remnants fade over time.
         self.grid.decay_ruins();
+
+        // Stage 8: Memory decay (card 4) — culture and recipe knowledge fade
+        // over years; forgotten entries are kept as provenance.
+        self.culture.decay_legacy(1);
+        self.discovery.decay_knowledge(1);
     }
 
     fn stage_movement_and_paths(&mut self) {

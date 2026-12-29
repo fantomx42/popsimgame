@@ -16,6 +16,8 @@ use crate::grid::RUIN_DECAY_HOURS;
 use crate::grid::{StructureKind, WorldGrid, COLS, ROWS};
 use crate::sim::{Disease, DiseaseKind, FoundingCamp, Simulation};
 use crate::LegacyKind;
+#[cfg(test)]
+use crate::{RecipeKind, KNOWLEDGE_FADE_HOURS, LEGACY_FADE_HOURS};
 
 /// Mean kcal of living humans in a camp below which starvation counter ticks.
 pub const STARVATION_KCAL_THRESHOLD: f32 = 500.0;
@@ -1090,6 +1092,38 @@ mod tests {
             legacy_before,
             "cultural legacy must persist past the ruin decay window"
         );
+    }
+
+    /// Card 4: memory fades — a legacy entry reaches the forgotten list
+    /// after LEGACY_FADE_HOURS, and an unpracticed recipe loses its mask
+    /// bit until it is re-learned.
+    #[test]
+    fn memory_fades_and_recovers() {
+        let mut sim = Simulation::new(7);
+        sim.culture
+            .record_legacy(LegacyKind::Taboo, 0, sim.day, sim.hour, "test taboo");
+        sim.culture.decay_legacy(LEGACY_FADE_HOURS);
+        assert!(sim.culture.legacy.is_empty());
+        assert_eq!(sim.culture.forgotten_legacy.len(), 1);
+        assert_eq!(sim.culture.forgotten_legacy[0].integrity, 0.0);
+
+        sim.discovery.unlock_recipe(RecipeKind::ReedCloak);
+        assert!(sim.discovery.has_recipe(RecipeKind::ReedCloak));
+        sim.discovery.decay_knowledge(KNOWLEDGE_FADE_HOURS);
+        assert!(
+            !sim.discovery.has_recipe(RecipeKind::ReedCloak),
+            "an unpracticed recipe must be forgotten"
+        );
+        assert!(sim
+            .discovery
+            .forgotten_recipes
+            .contains(&RecipeKind::ReedCloak));
+        sim.discovery.unlock_recipe(RecipeKind::ReedCloak);
+        assert!(
+            sim.discovery.has_recipe(RecipeKind::ReedCloak),
+            "a re-learned recipe must return"
+        );
+        assert_eq!(sim.discovery.knowledge[RecipeKind::ReedCloak as usize], 1.0);
     }
 
     /// P0.6 dual acceptance: same stressor seed, divergent governance.

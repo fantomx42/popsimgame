@@ -107,6 +107,12 @@ pub struct DiscoveryState {
     pub resources_mask: u8,
     pub recipes_mask: u8,
     pub blueprints_mask: u8,
+    /// Per-recipe memory (card 4): 1.0 when freshly learned, fades hourly.
+    /// At zero the recipe is forgotten — the mask bit clears until someone
+    /// re-learns it. Indexed by `RecipeKind`.
+    pub knowledge: [f32; 5],
+    /// Recipes that have been forgotten (provenance for the report).
+    pub forgotten_recipes: Vec<RecipeKind>,
 }
 
 impl Default for DiscoveryState {
@@ -116,9 +122,14 @@ impl Default for DiscoveryState {
             recipes_mask: 1 << RecipeKind::FlintBlade as u8,
             blueprints_mask: (1 << StructureKind::Hearth as u8)
                 | (1 << StructureKind::Shelter as u8),
+            knowledge: [1.0, 0.0, 0.0, 0.0, 0.0],
+            forgotten_recipes: Vec::new(),
         }
     }
 }
+
+/// Hours of unpracticed memory before a recipe is forgotten (card 4).
+pub const KNOWLEDGE_FADE_HOURS: u32 = 5 * 365 * 24;
 
 impl DiscoveryState {
     #[inline]
@@ -136,6 +147,32 @@ impl DiscoveryState {
     #[inline]
     pub fn unlock_recipe(&mut self, r: RecipeKind) {
         self.recipes_mask |= 1 << r as u8;
+        self.knowledge[r as usize] = 1.0;
+    }
+
+    /// Fade every recipe's memory by `hours` (card 4). Recipes that reach
+    /// zero are forgotten: their mask bit clears and they land in
+    /// `forgotten_recipes` until re-learned.
+    pub fn decay_knowledge(&mut self, hours: u32) {
+        let step = hours as f32 / KNOWLEDGE_FADE_HOURS as f32;
+        for idx in 0..self.knowledge.len() {
+            if self.knowledge[idx] <= 0.0 {
+                continue;
+            }
+            self.knowledge[idx] -= step;
+            if self.knowledge[idx] <= 0.0 {
+                self.knowledge[idx] = 0.0;
+                self.recipes_mask &= !(1 << idx);
+                let kind = match idx {
+                    0 => RecipeKind::FlintBlade,
+                    1 => RecipeKind::ReedCloak,
+                    2 => RecipeKind::ClayAmphora,
+                    3 => RecipeKind::BronzeAdze,
+                    _ => RecipeKind::IronSickle,
+                };
+                self.forgotten_recipes.push(kind);
+            }
+        }
     }
     #[inline]
     pub fn has_blueprint(&self, b: StructureKind) -> bool {
@@ -338,14 +375,20 @@ impl LegacyKind {
 }
 
 /// One persistent cultural effect, with its provenance.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LegacyEntry {
     pub kind: LegacyKind,
     pub camp_id: usize,
     pub day: u32,
     pub hour: u32,
     pub text: String,
+    /// 1.0 while remembered; fades hourly (card 4) and the entry is
+    /// forgotten once it reaches zero.
+    pub integrity: f32,
 }
+
+/// Hours of unremembered culture before an entry is forgotten (card 4).
+pub const LEGACY_FADE_HOURS: u32 = 10 * 365 * 24;
 
 #[derive(Clone, Debug)]
 pub struct CultureAndPolitics {
@@ -364,6 +407,9 @@ pub struct CultureAndPolitics {
     /// taboos and traditions recorded when a camp falls. Nothing removes
     /// these — knowledge fade (card 4) will decay them later.
     pub legacy: Vec<LegacyEntry>,
+    /// Cultural effects that have been forgotten (card 4): provenance for
+    /// the report; nothing reads them for simulation.
+    pub forgotten_legacy: Vec<LegacyEntry>,
 }
 
 impl Default for CultureAndPolitics {
@@ -387,6 +433,7 @@ impl Default for CultureAndPolitics {
             camp_diplomacy: HashMap::new(),
             mean_diplomacy: 74,
             legacy: Vec::new(),
+            forgotten_legacy: Vec::new(),
         }
     }
 }
@@ -474,7 +521,28 @@ impl CultureAndPolitics {
             day,
             hour,
             text: text.to_string(),
+            integrity: 1.0,
         });
+    }
+
+    /// Fade cultural memory by `hours` (card 4). Entries that reach zero are
+    /// forgotten: moved out of `legacy` into `forgotten_legacy`.
+    pub fn decay_legacy(&mut self, hours: u32) {
+        if self.legacy.is_empty() {
+            return;
+        }
+        let step = hours as f32 / LEGACY_FADE_HOURS as f32;
+        let mut i = 0;
+        while i < self.legacy.len() {
+            self.legacy[i].integrity -= step;
+            if self.legacy[i].integrity <= 0.0 {
+                self.legacy[i].integrity = 0.0;
+                let entry = self.legacy.remove(i);
+                self.forgotten_legacy.push(entry);
+            } else {
+                i += 1;
+            }
+        }
     }
 
     pub fn evaluate_era(&mut self, disc: &DiscoveryState, pop_count: usize, stone_roads: usize) {

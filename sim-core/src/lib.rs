@@ -21,5 +21,5 @@ pub use sim::{
 pub use social::{
     CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, HistoricalEra,
     LegacyEntry, LegacyKind, MoralAxis, MoralProfile, RecipeKind, ResourceKind, SocialBond,
-    MILESTONES,
+    KNOWLEDGE_FADE_HOURS, LEGACY_FADE_HOURS, MILESTONES,
 };

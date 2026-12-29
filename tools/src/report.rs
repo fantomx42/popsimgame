@@ -3,7 +3,9 @@
 
 #[cfg(test)]
 use sim_core::LegacyKind;
-use sim_core::{CampStress, GovernanceChange, LegacyEntry, Ruin, Simulation, WorldHistoryEntry};
+use sim_core::{
+    CampStress, GovernanceChange, LegacyEntry, RecipeKind, Ruin, Simulation, WorldHistoryEntry,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEvent {
@@ -304,6 +306,10 @@ pub struct RunReport {
     pub governance_changes: Vec<GovernanceChange>,
     /// Cultural effects that outlive their camps (card 3).
     pub legacy: Vec<LegacyEntry>,
+    /// Cultural effects that have been forgotten (card 4).
+    pub forgotten_legacy: Vec<LegacyEntry>,
+    /// Recipes forgotten since the run began (card 4).
+    pub forgotten_recipes: Vec<RecipeKind>,
     pub ruins: Vec<Ruin>,
 }
 
@@ -481,6 +487,30 @@ pub fn to_json(report: &RunReport) -> String {
     }
     s.push_str("],");
 
+    s.push_str("\"forgotten_legacy\":[");
+    for (i, e) in report.forgotten_legacy.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"kind\":\"{}\",\"camp_id\":{},\"day\":{},\"text\":\"{}\"}}",
+            e.kind.label(),
+            e.camp_id,
+            e.day,
+            json_escape(&e.text)
+        ));
+    }
+    s.push_str("],");
+
+    s.push_str("\"forgotten_recipes\":[");
+    for (i, r) in report.forgotten_recipes.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!("\"{}\"", json_escape(r.label())));
+    }
+    s.push_str("],");
+
     s.push_str("\"ruins\":[");
     for (i, r) in report.ruins.iter().enumerate() {
         if i > 0 {
@@ -625,6 +655,36 @@ pub fn to_human(report: &RunReport) -> String {
         }
     }
 
+    s.push_str(&format!(
+        "\nForgotten ({} entries):\n",
+        report.forgotten_legacy.len()
+    ));
+    if report.forgotten_legacy.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for e in &report.forgotten_legacy {
+            s.push_str(&format!(
+                "  Camp {} — {} (day {}): {}\n",
+                e.camp_id,
+                e.kind.label(),
+                e.day,
+                e.text
+            ));
+        }
+    }
+
+    s.push_str(&format!(
+        "\nForgotten knowledge ({} recipes):\n",
+        report.forgotten_recipes.len()
+    ));
+    if report.forgotten_recipes.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for r in &report.forgotten_recipes {
+            s.push_str(&format!("  {}\n", r.label()));
+        }
+    }
+
     s.push_str(&format!("\nRuins ({} remaining):\n", report.ruins.len()));
     if report.ruins.is_empty() {
         s.push_str("  (none)\n");
@@ -758,7 +818,10 @@ mod report_tests {
                 day: 3,
                 hour: 12,
                 text: "Taboo of the Empty Granary".into(),
+                integrity: 1.0,
             }],
+            forgotten_legacy: Vec::new(),
+            forgotten_recipes: Vec::new(),
         }
     }
 
