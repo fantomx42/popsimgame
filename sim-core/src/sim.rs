@@ -612,8 +612,23 @@ impl Simulation {
             self.day += 1;
             self.whisper_budget = WHISPERS_PER_DAY;
             if self.day.is_multiple_of(30) {
-                for age in &mut self.humans.age_years {
-                    *age += 1;
+                for i in 0..self.humans.len() {
+                    self.humans.age_years[i] += 1;
+                    // Fixed lifespan cap drawn at spawn: once a human reaches
+                    // it they die of old age, freeing a slot under the
+                    // population cap so births can resume (generational
+                    // turnover — millennia-scale runs need it).
+                    if self.humans.alive[i] && self.humans.age_years[i] >= self.humans.max_age[i] {
+                        self.humans.alive[i] = false;
+                        self.humans.health[i] = 0.0;
+                        self.deaths.push(DeathEntry {
+                            day: self.day,
+                            hour: self.hour,
+                            id: self.humans.ids[i],
+                            camp_id: self.humans.camp_id[i],
+                            cause: DeathCause::OldAge,
+                        });
+                    }
                 }
             }
         }
@@ -1506,5 +1521,18 @@ mod tests {
             with.humans.inv[0].timber,
             without.humans.inv[0].timber
         );
+    }
+    /// Generational turnover (card 6): a human who reaches their spawn-time
+    /// lifespan cap dies of old age, freeing a slot under the population cap.
+    #[test]
+    fn old_age_death_frees_capacity() {
+        let mut sim = Simulation::new(7);
+        let idx = 0;
+        sim.day = 29;
+        sim.hour = 23;
+        sim.humans.age_years[idx] = sim.humans.max_age[idx];
+        sim.step_hour(); // wraps into day 30 -> monthly ageing block runs
+        assert!(!sim.humans.alive[idx], "reaching max_age must kill");
+        assert_eq!(sim.deaths.last().unwrap().cause, DeathCause::OldAge);
     }
 }
