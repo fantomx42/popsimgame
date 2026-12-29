@@ -1,7 +1,8 @@
 mod report;
 
 use report::{
-    check_new_structures, diff, snapshot, to_human, to_json, EventKind, RunReport, TimelineEvent,
+    check_new_structures, diff, snapshot, to_human, to_json, CampGovernanceReport, EventKind,
+    RunReport, TimelineEvent,
 };
 use sim_core::Simulation;
 use std::process::exit;
@@ -146,6 +147,25 @@ fn main() {
         violations,
         timeline,
         world_history: sim.world_history.clone(),
+        governance: sim
+            .camp_governance
+            .iter()
+            .enumerate()
+            .map(|(id, g)| CampGovernanceReport {
+                camp_id: id,
+                form: g.form.label().to_string(),
+                legitimacy: g.legitimacy,
+                holder: g
+                    .holder
+                    .and_then(|h| sim.humans.index_of(h))
+                    .map(|ix| sim.humans.names[ix].clone()),
+                crisis_hours: g.crisis_hours,
+                reformed: g.reformed,
+                collapsed: sim.camp_collapse[id].is_some(),
+                stress: sim.camp_stress[id],
+            })
+            .collect(),
+        governance_changes: sim.governance_history.clone(),
         ruins: sim.grid.ruins.clone(),
     };
 

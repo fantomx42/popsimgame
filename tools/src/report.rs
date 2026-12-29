@@ -1,7 +1,7 @@
 //! Reporting for the tools crate: per-hour snapshots, timeline events, spacing
 //! violations, and JSON/human report emission.
 
-use sim_core::{Ruin, Simulation, WorldHistoryEntry};
+use sim_core::{CampStress, GovernanceChange, Ruin, Simulation, WorldHistoryEntry};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEvent {
@@ -259,6 +259,20 @@ mod spacing_tests {
     }
 }
 
+/// Per-camp governance snapshot for the final report (P0.5): form,
+/// legitimacy, holder, crisis state, and the stressors biting at report time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CampGovernanceReport {
+    pub camp_id: usize,
+    pub form: String,
+    pub legitimacy: f32,
+    pub holder: Option<String>,
+    pub crisis_hours: u32,
+    pub reformed: bool,
+    pub collapsed: bool,
+    pub stress: CampStress,
+}
+
 /// The final report emitted by the tools binary.
 #[derive(Debug, Clone)]
 pub struct RunReport {
@@ -282,6 +296,10 @@ pub struct RunReport {
     pub violations: Vec<SpacingViolation>,
     pub timeline: Vec<TimelineEvent>,
     pub world_history: Vec<WorldHistoryEntry>,
+    /// Per-camp governance snapshot at report time (P0.5).
+    pub governance: Vec<CampGovernanceReport>,
+    /// Append-only log of governance-form transitions (P0.3/P0.5).
+    pub governance_changes: Vec<GovernanceChange>,
     pub ruins: Vec<Ruin>,
 }
 
@@ -402,6 +420,47 @@ pub fn to_json(report: &RunReport) -> String {
     }
     s.push_str("],");
 
+    s.push_str("\"governance\":[");
+    for (i, g) in report.governance.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"camp_id\":{},\"form\":\"{}\",\"legitimacy\":{:.1},\"holder\":{},\"crisis_hours\":{},\"reformed\":{},\"collapsed\":{},\"raiding\":{},\"sick\":{},\"crowded\":{}}}",
+            g.camp_id,
+            json_escape(&g.form),
+            g.legitimacy,
+            match &g.holder {
+                Some(h) => format!("\"{}\"", json_escape(h)),
+                None => "null".to_string(),
+            },
+            g.crisis_hours,
+            g.reformed,
+            g.collapsed,
+            g.stress.raiding,
+            g.stress.sick,
+            g.stress.crowded
+        ));
+    }
+    s.push_str("],");
+
+    s.push_str("\"governance_changes\":[");
+    for (i, c) in report.governance_changes.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"day\":{},\"hour\":{},\"camp_id\":{},\"from\":\"{}\",\"to\":\"{}\",\"cause\":\"{}\"}}",
+            c.day,
+            c.hour,
+            c.camp_id,
+            json_escape(c.from.label()),
+            json_escape(c.to.label()),
+            c.cause.label()
+        ));
+    }
+    s.push_str("],");
+
     s.push_str("\"ruins\":[");
     for (i, r) in report.ruins.iter().enumerate() {
         if i > 0 {
@@ -442,6 +501,44 @@ pub fn to_human(report: &RunReport) -> String {
         report.mean_piety, report.mean_diplomacy
     ));
 
+    s.push_str(&format!(
+        "\nGovernance ({} camps):\n",
+        report.governance.len()
+    ));
+    if report.governance.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for g in &report.governance {
+            let holder = g.holder.as_deref().unwrap_or("none");
+            let mut stress = Vec::new();
+            if g.stress.raiding {
+                stress.push("raided".to_string());
+            }
+            if g.stress.sick > 0 {
+                stress.push(format!("{} sick", g.stress.sick));
+            }
+            if g.stress.crowded {
+                stress.push("crowded".to_string());
+            }
+            let stress = if stress.is_empty() {
+                "calm".to_string()
+            } else {
+                stress.join(", ")
+            };
+            s.push_str(&format!(
+                "  camp {}: {} | legitimacy {:.1} | holder {} | crisis {}h | reformed: {} | collapsed: {} | stress: {}\n",
+                g.camp_id,
+                g.form,
+                g.legitimacy,
+                holder,
+                g.crisis_hours,
+                g.reformed,
+                g.collapsed,
+                stress
+            ));
+        }
+    }
+
     s.push_str(&format!("\nViolations ({}):\n", report.violations.len()));
     if report.violations.is_empty() {
         s.push_str("  (none)\n");
@@ -468,6 +565,26 @@ pub fn to_human(report: &RunReport) -> String {
                 e.hour,
                 e.camp_id,
                 e.cause.label()
+            ));
+        }
+    }
+
+    s.push_str(&format!(
+        "\nGovernance changes ({}):\n",
+        report.governance_changes.len()
+    ));
+    if report.governance_changes.is_empty() {
+        s.push_str("  (none)\n");
+    } else {
+        for c in &report.governance_changes {
+            s.push_str(&format!(
+                "  day {}, hour {} — Camp {}: {} → {} ({})\n",
+                c.day,
+                c.hour,
+                c.camp_id,
+                c.from.label(),
+                c.to.label(),
+                c.cause.label()
             ));
         }
     }
@@ -567,6 +684,28 @@ mod report_tests {
                 camp_id: 1,
                 cause: sim_core::CollapseCause::Starvation,
             }],
+            governance: vec![CampGovernanceReport {
+                camp_id: 1,
+                form: "Shaman-Theocracy".to_string(),
+                legitimacy: 41.5,
+                holder: Some("Bran".to_string()),
+                crisis_hours: 12,
+                reformed: true,
+                collapsed: false,
+                stress: CampStress {
+                    raiding: false,
+                    sick: 2,
+                    crowded: false,
+                },
+            }],
+            governance_changes: vec![GovernanceChange {
+                day: 3,
+                hour: 12,
+                camp_id: 1,
+                from: sim_core::GovernanceForm::HouseholdAutonomy,
+                to: sim_core::GovernanceForm::ShamanTheocracy,
+                cause: sim_core::GovernanceChangeCause::LegitimacyCrisis,
+            }],
             ruins: vec![sim_core::Ruin {
                 id: 0,
                 kind: sim_core::StructureKind::Hearth,
@@ -596,6 +735,9 @@ mod report_tests {
         assert!(json.contains("\"violations\""));
         assert!(json.contains("\"timeline\""));
         assert!(json.contains("\"world_history\""));
+        assert!(json.contains("\"governance\""));
+        assert!(json.contains("\"governance_changes\""));
+        assert!(json.contains("\"cause\":\"legitimacy crisis\""));
         assert!(json.contains("\"ruins\""));
         assert!(json.contains("\"integrity\":0.80"));
         assert!(json.contains("\"cause\":\"starvation\""));
@@ -614,6 +756,11 @@ mod report_tests {
         assert!(human.contains("River"));
         assert!(human.contains("Timeline (2 events)"));
         assert!(human.contains("World history (1 entries)"));
+        assert!(human.contains("Governance (1 camps)"));
+        assert!(human.contains("Shaman-Theocracy"));
+        assert!(human.contains("2 sick"));
+        assert!(human.contains("Governance changes (1)"));
+        assert!(human.contains("legitimacy crisis"));
         assert!(human.contains("Ruins (1 remaining)"));
         assert!(human.contains("integrity 80%"));
     }
