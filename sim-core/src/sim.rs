@@ -213,6 +213,13 @@ impl HumanPopulation {
         self.ids.len()
     }
 
+    /// Number of *living* humans. The SoA keeps corpses for index stability,
+    /// so capacity gates (births, population reports) must use this, not len().
+    #[inline]
+    pub fn living(&self) -> usize {
+        self.alive.iter().filter(|&&a| a).count()
+    }
+
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.ids.is_empty()
@@ -1191,7 +1198,7 @@ impl Simulation {
                 && self.humans.kcal[b] > 1100.0
                 && self.humans.warmth[a] >= 40.0
                 && self.humans.warmth[b] >= 40.0
-                && (self.humans.len() + pending_births.len()) < 84
+                && (self.humans.living() + pending_births.len()) < 84
                 && self.rng.f32() < 0.06
             {
                 pending_births.push((a, b));
@@ -1523,16 +1530,28 @@ mod tests {
         );
     }
     /// Generational turnover (card 6): a human who reaches their spawn-time
-    /// lifespan cap dies of old age, freeing a slot under the population cap.
+    /// lifespan cap dies of old age, and the living count drops so a birth
+    /// slot is freed under the population cap.
     #[test]
     fn old_age_death_frees_capacity() {
         let mut sim = Simulation::new(7);
         let idx = 0;
         sim.day = 29;
         sim.hour = 23;
+        let living_before = sim.humans.living();
+        // Block same-hour births so the living count isolates the old-age death.
+        for i in 0..sim.humans.len() {
+            sim.humans.kcal[i] = 600.0;
+            sim.humans.inv[i].food = 0;
+        }
         sim.humans.age_years[idx] = sim.humans.max_age[idx];
         sim.step_hour(); // wraps into day 30 -> monthly ageing block runs
         assert!(!sim.humans.alive[idx], "reaching max_age must kill");
         assert_eq!(sim.deaths.last().unwrap().cause, DeathCause::OldAge);
+        assert_eq!(
+            sim.humans.living(),
+            living_before - 1,
+            "the living count must drop so births can resume"
+        );
     }
 }

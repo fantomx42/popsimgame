@@ -166,7 +166,7 @@ fn main() {
                 "day {} hour {} — pop {}",
                 sim.day,
                 sim.hour,
-                sim.humans.len()
+                sim.humans.living()
             );
         }
         let curr = snapshot(&sim);
@@ -208,7 +208,7 @@ fn main() {
         ticks_per_sec: total_hours as f64 / elapsed.as_secs_f64(),
         era: sim.culture.current_era.name().to_string(),
         era_bp: sim.culture.current_era.bp().to_string(),
-        population: sim.humans.len(),
+        population: sim.humans.living(),
         births: sim.humans.births,
         marriages: sim.culture.marriages,
         quarrels: sim.culture.quarrels,
