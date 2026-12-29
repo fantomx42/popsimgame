@@ -11,7 +11,7 @@
 //! humans stay alive but inert (physiology still ticks, no movement, no
 //! gathering). Index stability is preserved — humans are never removed.
 
-use crate::grid::{WorldGrid, COLS, ROWS};
+use crate::grid::{WorldGrid, COLS, ROWS, RUIN_DECAY_HOURS};
 use crate::sim::{Disease, DiseaseKind, FoundingCamp, Simulation};
 
 /// Mean kcal of living humans in a camp below which starvation counter ticks.
@@ -981,6 +981,49 @@ mod tests {
         assert!(
             !recipients.is_empty(),
             "migrated households must land in a living camp"
+        );
+    }
+
+    /// Card 2: the ruin lifecycle follows collapse — a collapsed camp's
+    /// structures become ruins (cells freed, ruins indexed), and the ruins
+    /// fade away once RUIN_DECAY_HOURS have passed.
+    #[test]
+    fn ruins_follow_collapse_and_fade_away() {
+        let mut sim = Simulation::new(42);
+        sim.culture.shaman_id = None;
+        sim.culture.elder_id = None;
+        for i in 0..sim.humans.len() {
+            if sim.humans.camp_id[i] == 1 {
+                sim.humans.piety[i] = 40;
+                sim.humans.age_years[i] = 20;
+                sim.humans.reputation[i] = 40;
+            }
+        }
+        for o in 0..sim.camps.len() {
+            if o != 1 {
+                sim.culture.adjust_camp_relation(1, o, -100.0);
+            }
+        }
+        for _ in 0..500 {
+            sim.evaluate_stressors();
+            sim.evaluate_governance();
+            sim.evaluate_collapse();
+        }
+        assert!(sim.camp_collapse[1].is_some(), "camp 1 must collapse");
+        assert!(
+            !sim.grid.ruins.is_empty(),
+            "a collapsed camp must leave ruins"
+        );
+        assert!(
+            !sim.grid.structures.iter().any(|s| s.camp_id == 1),
+            "collapsed camp structures must be freed"
+        );
+        for _ in 0..RUIN_DECAY_HOURS {
+            sim.grid.decay_ruins();
+        }
+        assert!(
+            sim.grid.ruins.is_empty(),
+            "ruins must fade away after the decay window"
         );
     }
 
