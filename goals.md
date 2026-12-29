@@ -19,6 +19,29 @@ and being able to say *why*. Time is unbounded.
   - **Cultural effects** (traditions, taboos, folklore that persist after the fall)
   - **Knowledge** that fades over time (tech/skills decay; what is remembered vs. forgotten)
 
+## Player experience
+
+The experience goal is *insight*, not points:
+
+- **Attachment.** Named humans with kinship, bonds and reputations — the player
+  should care about individuals, not abstractions.
+- **Legible causality.** Every collapse, reform and migration can be explained:
+  the report names the governance failure, the stressor, and the buffer (or the
+  missing buffer) that decided it.
+- **Restraint by design.** Whispers are a budget (3 per in-world day) and a cap
+  (±5 per meter). The player nudges; the world answers. Feeling tempted to
+  intervene harder is the point — the constraint is what makes a nudge matter.
+- **Grief and legacy.** Collapse leaves ruins and cultural memory that fade on
+  their own schedule; watching *forgetting* is part of the story.
+- **Anti-goals.** No score screen, no omnipotent control, no scripted events.
+
+Playtest questions — what "working" means:
+
+1. Can a first-time observer say *why* a camp collapsed, in one sentence?
+2. Can they name two governance forms and which stressor each one buffered?
+3. Does a whisper feel like a nudge, not a cheat?
+4. After a collapse, is there anything left worth watching (ruins, lore, taboo)?
+
 ## Open questions
 - What collapse mechanisms do we model first?
 - How long should runs be — years, centuries, millennia?

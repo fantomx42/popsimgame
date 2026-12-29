@@ -27,13 +27,16 @@ cargo run --release -p render
 - **World grid** — SoA terrain (360×560 macro-cells), parallel atmosphere, 8×8 bitmask paths, O(1) structure grid.
 - **Humans** — dense SoA population with physiology, crafting, kinship and a starvation-death mechanic (health drain below 800 kcal, death log); 6-stage hourly tick loop.
 - **Wild fauna** — dense SoA wild fauna layer.
-- **Culture** — 4-factor IQ profiles, 9-axis morality, religion (faith traditions), bitmask discovery state, historical eras, lore and milestones.
+- **Culture** — 4-factor IQ profiles, 9-axis morality, religion (faith traditions), bitmask discovery state, historical eras, lore and milestones; cultural legacy that outlives the camp that made it, and knowledge that fades when nobody remembers it.
+- **Governance-buffered collapse** — five governance forms with legitimacy meters; stressors (raids, fever, crowding, starvation) only collapse a camp when governance fails to buffer them, and crises can force reforms.
+- **Ruins & memory** — collapsed camps leave structures that decay into visible ruins; taboos, traditions and recipes persist, then fade over decades of unremembered culture.
+- **Observer whispers** — bounded nudges (3/day, ±5 per meter, audited): steady counsel, encouraged kinship, quiet honor.
 - **Structures** — hearth pits, shelters, cisterns, millet plots, standing stones, kilns — with a spacing invariant enforced by `tools`.
 
 ## Verifying it works
 
 ```bash
-cargo test --workspace                  # 20 tests across the workspace
+cargo test --workspace                  # 39 tests across the workspace
 cargo run --release -p tools            # 1-year run + spacing check
 ```
 
@@ -78,6 +81,9 @@ tools [--seed <u64>] [--years <u32>] [--trace] [--json] [--out <path>] [--help]
 | `--trace` | off | Print a per-hour event line (births, marriages, quarrels, era changes, structure placements) |
 | `--json` | off | Emit a machine-readable JSON report instead of human-readable text |
 | `--out <path>` | off | Write the report to a file instead of stdout (same format as stdout) |
+| `--whisper <spec>` | — | Repeatable observer nudge: `counsel:<id>`, `kinship:<id>:<partner>`, `honor:<id>` (3/day, ±5 cap) |
+| `--hours <u64>` | — | Exact run length in in-world hours; overrides `--years` for millennia-scale runs |
+| `--progress` | off | stderr heartbeat every in-world 30 days |
 | `--help` | — | Show usage |
 
 ### Examples
@@ -116,7 +122,7 @@ cargo build --release --workspace
 
 ## Status
 
-Early-stage simulation project — no released game, no license yet, no screenshots. The desktop frontend is functional; the headless `tools` CLI is the most reliable way to see the world evolve.
+Early-stage simulation project — no released game, no license yet, no screenshots. The desktop frontend is functional (including observer-whisper buttons); the headless `tools` CLI is the most reliable way to see the world evolve, now up to unbounded lengths via `--hours`. The experience target lives in [`goals.md`](goals.md) under *Player experience*.
 
 ## License
 
