@@ -12,7 +12,7 @@
 //! gathering). Index stability is preserved — humans are never removed.
 
 use crate::grid::{WorldGrid, COLS, ROWS};
-use crate::sim::{FoundingCamp, Simulation};
+use crate::sim::{Disease, DiseaseKind, FoundingCamp, Simulation};
 
 /// Mean kcal of living humans in a camp below which starvation counter ticks.
 pub const STARVATION_KCAL_THRESHOLD: f32 = 500.0;
@@ -142,10 +142,13 @@ impl Simulation {
                 gov.legitimacy = (gov.legitimacy - LEGITIMACY_BLEED * depth).max(0.0);
             }
 
-            // P0.2: governance failure → collapse. Crises sustained past the
-            // limit with legitimacy exhausted end the camp.
+            // P0.2/P0.4: governance failure → collapse. Any sustained crisis —
+            // food stress, raids, fevers or crowding — with legitimacy
+            // exhausted past the limit ends the camp.
+            let stress = self.camp_stress[camp_id];
+            let under_pressure = stressed || stress.raiding || stress.sick > 0 || stress.crowded;
             let gov = &self.camp_governance[camp_id];
-            let governance_failed = stressed
+            let governance_failed = under_pressure
                 && gov.crisis_hours >= CRISIS_LIMIT_HOURS
                 && gov.legitimacy <= LEGITIMACY_EXHAUSTED;
             if governance_failed {
@@ -256,6 +259,31 @@ pub const REFORM_AFTER_HOURS: u32 = 48; // 2 days of sustained crisis
 /// form earns a measure of trust, but never a free pass — the stressor keeps
 /// biting and crisis hours keep ticking from here on.
 pub const REFORM_LEGITIMACY_FLOOR: f32 = 25.0;
+/// Mean diplomacy with living camps below this means neighbours turn to raids.
+pub const RAID_DYN_THRESHOLD: f32 = 40.0;
+/// Legitimacy bled per hour while a camp is raided and ungarrisoned. Must
+/// out-pull the legitimacy drift toward baseline, or the bleed stalls at an
+/// equilibrium above the crisis threshold instead of exhausting the camp.
+pub const RAID_BLEED: f32 = 1.2;
+/// Legitimacy bled per hour while raided but deterred (War Chief or
+/// Confederation hold the raids at the border).
+pub const RAID_DETERRED_BLEED: f32 = 0.10;
+/// Hourly chance a food-stressed camp seeds a fever case.
+pub const OUTBREAK_CHANCE: f32 = 1.0 / 24.0;
+/// Hours a fever case lasts before the patient recovers.
+pub const FEVER_HOURS: u32 = 72;
+/// Legitimacy bled per hour, scaled by the sick fraction (sick / count).
+pub const DISEASE_BLEED: f32 = 1.5;
+/// Ritual buffer: Shaman Theocracy shrinks the disease drain to this fraction.
+pub const DISEASE_RITUAL_BUFFER: f32 = 0.25;
+/// Living count above which a camp is crowded and households migrate out.
+pub const CROWDING_CAPACITY: usize = 24;
+/// Legitimacy bled per hour while a camp is over crowding capacity.
+pub const CROWDING_BLEED: f32 = 0.35;
+/// Planning buffer: Elder Council shrinks the crowding drain to this fraction.
+pub const CROWDING_PLANNING_BUFFER: f32 = 0.25;
+/// Households moved per overcrowded camp per hour.
+pub const MIGRATION_BATCH: usize = 3;
 
 /// Deterministically pick the initial governance form from founding-camp
 /// stats (P0.0): piety first, then elder years, then warlike reputation,
@@ -334,6 +362,21 @@ pub struct GovernanceChange {
     pub from: GovernanceForm,
     pub to: GovernanceForm,
     pub cause: GovernanceChangeCause,
+}
+
+/// Per-camp stressor state, recomputed hourly by `evaluate_stressors` (P0.4)
+/// and read by `evaluate_governance`. Each stressor is a pressure signal:
+/// it drains legitimacy and ticks crisis hours, buffered by the governance
+/// form that answers it — war by War Chief / Confederation, disease by
+/// Shaman Theocracy, crowding by Elder Council.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CampStress {
+    /// Camp is being raided (mean diplomacy with living camps too low).
+    pub raiding: bool,
+    /// Living members currently sick with a fever.
+    pub sick: u32,
+    /// Living count above crowding capacity this hour.
+    pub crowded: bool,
 }
 
 impl Simulation {
@@ -415,6 +458,10 @@ impl Simulation {
             let stressed = mean_kcal < STARVATION_KCAL_THRESHOLD
                 || self.starvation_hours[camp_id] > 0
                 || self.depletion_hours[camp_id] > 0;
+            let stress = self.camp_stress[camp_id];
+            // Food stress is not the only pressure: raids, fevers and
+            // crowding all count as crises a governance must answer (P0.4).
+            let under_pressure = stressed || stress.raiding || stress.sick > 0 || stress.crowded;
             let mut target = LEGITIMACY_BASELINE;
             if leader_at_home {
                 target += 15.0;
@@ -428,6 +475,10 @@ impl Simulation {
                 let deficit = (STARVATION_KCAL_THRESHOLD - mean_kcal).max(0.0);
                 target -= (deficit / 50.0).clamp(0.0, 15.0);
             }
+            // Raids burn stores and trade: a raided camp loses food headroom.
+            if stress.raiding {
+                target -= 15.0;
+            }
             let target = target.clamp(0.0, LEGITIMACY_MAX);
 
             let gov = &mut self.camp_governance[camp_id];
@@ -435,7 +486,7 @@ impl Simulation {
                 // A camp under no pressure no longer holds its crisis form.
                 gov.reformed = false;
             }
-            let reform = stressed
+            let reform = under_pressure
                 && gov.legitimacy < LEGITIMACY_UNSTABLE
                 && gov.crisis_hours >= REFORM_AFTER_HOURS;
             let wanted_form = if reform || gov.reformed {
@@ -483,11 +534,165 @@ impl Simulation {
             gov.holder = holder;
             gov.legitimacy = (gov.legitimacy + (target - gov.legitimacy) * LEGITIMACY_DRIFT)
                 .clamp(0.0, LEGITIMACY_MAX);
-            if stressed && gov.legitimacy < LEGITIMACY_CRISIS_THRESHOLD {
+            if under_pressure && gov.legitimacy < LEGITIMACY_CRISIS_THRESHOLD {
                 gov.crisis_hours += 1;
             } else {
                 gov.crisis_hours = 0;
             }
+
+            // P0.4: each active stressor bleeds legitimacy, buffered by the
+            // governance form that answers it — the same stressor sinks an
+            // ungoverned camp and leaves a well-governed one standing.
+            let mut drain = 0.0_f32;
+            if stress.raiding {
+                drain += if matches!(
+                    gov.form,
+                    GovernanceForm::WarChief | GovernanceForm::CampConfederation
+                ) {
+                    RAID_DETERRED_BLEED
+                } else {
+                    RAID_BLEED
+                };
+            }
+            if stress.sick > 0 && count > 0 {
+                let base = DISEASE_BLEED * (stress.sick as f32 / count as f32);
+                drain += if gov.form == GovernanceForm::ShamanTheocracy {
+                    base * DISEASE_RITUAL_BUFFER
+                } else {
+                    base
+                };
+            }
+            if stress.crowded {
+                drain += if gov.form == GovernanceForm::ElderCouncil {
+                    CROWDING_BLEED * CROWDING_PLANNING_BUFFER
+                } else {
+                    CROWDING_BLEED
+                };
+            }
+            if drain > 0.0 {
+                gov.legitimacy = (gov.legitimacy - drain).max(0.0);
+            }
+        }
+    }
+
+    /// Recompute per-camp stressors (P0.4): raids from diplomatic collapse,
+    /// fever outbreaks in food-stressed camps, and crowding migration. Called
+    /// at Stage 6 of `step_hour` before `evaluate_governance`, which drains
+    /// legitimacy for each active stressor — buffered by the governance form
+    /// that answers it, so the same stressor bites differently governed camps
+    /// at different rates.
+    pub fn evaluate_stressors(&mut self) {
+        let camp_count = self.camps.len();
+
+        // Fever cases run their course and recover.
+        for i in 0..self.humans.len() {
+            if let Some(d) = &mut self.humans.disease[i] {
+                d.remaining_hours = d.remaining_hours.saturating_sub(1);
+                if d.remaining_hours == 0 {
+                    self.humans.disease[i] = None;
+                }
+            }
+        }
+
+        let mut counts = vec![0usize; camp_count];
+        for i in 0..self.humans.len() {
+            if self.humans.alive[i] {
+                counts[self.humans.camp_id[i]] += 1;
+            }
+        }
+
+        for camp_id in 0..camp_count {
+            if self.camp_collapse[camp_id].is_some() {
+                continue;
+            }
+            let mut members: Vec<usize> = Vec::new();
+            let mut kcal_sum = 0.0_f32;
+            for i in 0..self.humans.len() {
+                if self.humans.camp_id[i] == camp_id && self.humans.alive[i] {
+                    members.push(i);
+                    kcal_sum += self.humans.kcal[i];
+                }
+            }
+            let count = members.len();
+            let mean_kcal = if count == 0 {
+                0.0
+            } else {
+                kcal_sum / count as f32
+            };
+            let food_stressed = mean_kcal < STARVATION_KCAL_THRESHOLD
+                || self.starvation_hours[camp_id] > 0
+                || self.depletion_hours[camp_id] > 0;
+
+            // Fever outbreak: food-stressed camps seed illness at a steady
+            // hourly chance; cases last FEVER_HOURS before recovery.
+            if food_stressed && count > 0 && self.rng.f32() < OUTBREAK_CHANCE {
+                let pick = members[self.rng.range_usize(0, count)];
+                self.humans.disease[pick] = Some(Disease {
+                    kind: DiseaseKind::Fever,
+                    onset_day: self.day,
+                    remaining_hours: FEVER_HOURS,
+                });
+            }
+            let sick = members
+                .iter()
+                .filter(|&&i| self.humans.disease[i].is_some())
+                .count() as u32;
+
+            // Raiding: diplomatic collapse means neighbours turn to raids.
+            let others: Vec<usize> = (0..camp_count)
+                .filter(|&o| o != camp_id && self.camp_collapse[o].is_none())
+                .collect();
+            let mean_diplomacy = if others.is_empty() {
+                60.0
+            } else {
+                others
+                    .iter()
+                    .map(|&o| self.culture.camp_relation(camp_id, o))
+                    .sum::<f32>()
+                    / others.len() as f32
+            };
+            let raiding = mean_diplomacy < RAID_DYN_THRESHOLD;
+
+            // Crowding: past capacity, households migrate out to the least
+            // crowded living camp (MIGRATION_BATCH per hour).
+            let crowded = counts[camp_id] > CROWDING_CAPACITY;
+            if crowded {
+                let mut moved = 0;
+                for &m in &members {
+                    if moved >= MIGRATION_BATCH {
+                        break;
+                    }
+                    let target = (0..camp_count)
+                        .filter(|&o| o != camp_id && self.camp_collapse[o].is_none())
+                        .filter(|&o| counts[o] < CROWDING_CAPACITY)
+                        .min_by_key(|&o| counts[o]);
+                    let Some(target) = target else { break };
+                    // Place the household on a passable cell near the target.
+                    let mut placed = false;
+                    for _ in 0..8 {
+                        let pr = self.camps[target].r + self.rng.range_i32(-6, 7);
+                        let pc = self.camps[target].c + self.rng.range_i32(-6, 7);
+                        if self.grid.is_passable(pr, pc) {
+                            self.humans.camp_id[m] = target;
+                            self.humans.r[m] = pr;
+                            self.humans.c[m] = pc;
+                            placed = true;
+                            break;
+                        }
+                    }
+                    if placed {
+                        counts[camp_id] -= 1;
+                        counts[target] += 1;
+                        moved += 1;
+                    }
+                }
+            }
+
+            self.camp_stress[camp_id] = CampStress {
+                raiding,
+                sick,
+                crowded,
+            };
         }
     }
 }
@@ -636,6 +841,146 @@ mod tests {
         assert_eq!(
             derive_initial_form(70.0, 20.0, 30.0, 10),
             derive_initial_form(70.0, 20.0, 30.0, 10)
+        );
+    }
+
+    /// P0.4 acceptance: raids from diplomatic collapse. A War Chief camp
+    /// deters the raids and survives; an ungoverned camp of the same seed
+    /// fails through governance.
+    #[test]
+    fn raids_sink_ungoverned_but_war_chief_deters() {
+        let mut sim = Simulation::new(42);
+        sim.culture.shaman_id = None;
+        sim.culture.elder_id = None;
+        // Collapse relations between the two test camps and every living
+        // camp below the raid threshold.
+        for o in 0..sim.camps.len() {
+            for &p in &[0usize, 1usize] {
+                if o != p {
+                    sim.culture.adjust_camp_relation(p, o, -100.0);
+                    sim.culture.adjust_camp_relation(o, p, -100.0);
+                }
+            }
+        }
+        // Shape each camp's demographics so the founding form matches the
+        // form under test (demographic drift re-derives form every hour):
+        // warlike reputation, young and un-pious → War Chief for camp 0;
+        // same but unwarlike → Household Autonomy for camp 1.
+        for i in 0..sim.humans.len() {
+            match sim.humans.camp_id[i] {
+                0 => {
+                    sim.humans.piety[i] = 40;
+                    sim.humans.age_years[i] = 20;
+                    sim.humans.reputation[i] = 70;
+                }
+                1 => {
+                    sim.humans.piety[i] = 40;
+                    sim.humans.age_years[i] = 20;
+                    sim.humans.reputation[i] = 40;
+                }
+                _ => {}
+            }
+        }
+        for _ in 0..500 {
+            sim.evaluate_stressors();
+            sim.evaluate_governance();
+            sim.evaluate_collapse();
+        }
+        assert!(sim.camp_stress[0].raiding, "diplomatic collapse must raid");
+        assert!(
+            sim.camp_collapse[0].is_none(),
+            "a War Chief camp must deter raids and survive the stressor"
+        );
+        assert!(
+            sim.camp_collapse[1].is_some(),
+            "an ungoverned camp must fail through governance"
+        );
+    }
+
+    /// P0.4 acceptance: fever outbreaks in food-stressed camps drain
+    /// legitimacy; Shaman Theocracy ritual buffering keeps a ritually governed
+    /// camp far healthier than the same stressor elsewhere.
+    #[test]
+    fn fever_outbreaks_drain_unless_shaman_theocracy() {
+        let mut sim = Simulation::new(7);
+        sim.culture.shaman_id = None;
+        sim.culture.elder_id = None;
+        for i in 0..sim.humans.len() {
+            if sim.humans.camp_id[i] == 0 || sim.humans.camp_id[i] == 1 {
+                sim.humans.kcal[i] = 300.0;
+            }
+        }
+        // Demographics matching the forms under test: pious camp → Shaman
+        // Theocracy (ritual buffers disease); un-pious young camp →
+        // Household Autonomy (no buffer).
+        for i in 0..sim.humans.len() {
+            match sim.humans.camp_id[i] {
+                0 => sim.humans.piety[i] = 70,
+                1 => {
+                    sim.humans.piety[i] = 40;
+                    sim.humans.age_years[i] = 20;
+                    sim.humans.reputation[i] = 40;
+                }
+                _ => {}
+            }
+        }
+        let mut saw_sick = false;
+        for _ in 0..120 {
+            sim.evaluate_stressors();
+            sim.evaluate_governance();
+            sim.evaluate_collapse();
+            saw_sick |= sim.camp_stress[0].sick > 0 || sim.camp_stress[1].sick > 0;
+        }
+        assert!(saw_sick, "starved camps must produce fever outbreaks");
+        assert!(
+            sim.camp_governance[0].legitimacy > sim.camp_governance[1].legitimacy,
+            "ritual governance must buffer the disease drain"
+        );
+    }
+
+    /// P0.4 acceptance: crowding pushes households out. A camp packed past
+    /// capacity migrates MIGRATION_BATCH households per hour to the least
+    /// crowded living camp.
+    #[test]
+    fn crowding_migrates_households_out() {
+        let mut sim = Simulation::new(42);
+        // Pack camp 0 two households past crowding capacity.
+        let mut packed = 0;
+        let packed_to = CROWDING_CAPACITY + 2;
+        for i in 0..sim.humans.len() {
+            if packed >= packed_to {
+                break;
+            }
+            let in_camp0 = (0..sim.humans.len())
+                .filter(|&j| sim.humans.alive[j] && sim.humans.camp_id[j] == 0)
+                .count();
+            if sim.humans.camp_id[i] != 0 && sim.humans.alive[i] && in_camp0 < packed_to {
+                sim.humans.camp_id[i] = 0;
+                packed += 1;
+            }
+        }
+        let count_in = |sim: &Simulation, camp: usize| -> usize {
+            (0..sim.humans.len())
+                .filter(|&i| sim.humans.alive[i] && sim.humans.camp_id[i] == camp)
+                .count()
+        };
+        let before = count_in(&sim, 0);
+        sim.evaluate_stressors();
+        let after = count_in(&sim, 0);
+        assert!(
+            after == before - MIGRATION_BATCH,
+            "an overcrowded camp must shed exactly MIGRATION_BATCH households"
+        );
+        assert!(
+            sim.camp_stress[0].crowded,
+            "still-over-capacity camp keeps the crowding pressure"
+        );
+        let recipients: Vec<usize> = (1..sim.camps.len())
+            .filter(|&c| count_in(&sim, c) > 0)
+            .collect();
+        assert!(
+            !recipients.is_empty(),
+            "migrated households must land in a living camp"
         );
     }
 }

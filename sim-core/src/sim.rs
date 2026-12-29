@@ -1,5 +1,5 @@
 use crate::collapse::{
-    CampGovernance, CollapseCause, GovernanceChange, GovernanceForm, WorldHistoryEntry,
+    CampGovernance, CampStress, CollapseCause, GovernanceChange, GovernanceForm, WorldHistoryEntry,
 };
 use crate::grid::{FastRng, StructureKind, WorldGrid, COLS, ROWS};
 use crate::social::{
@@ -379,6 +379,9 @@ pub struct Simulation {
     pub camp_governance: Vec<CampGovernance>,
     /// Append-only log of governance-form transitions (P0.3), with causes.
     pub governance_history: Vec<GovernanceChange>,
+    /// Per-camp stressor state, recomputed hourly by `evaluate_stressors`
+    /// (P0.4) and read by `evaluate_governance` for legitimacy drain.
+    pub camp_stress: Vec<CampStress>,
 }
 
 impl Simulation {
@@ -505,6 +508,7 @@ impl Simulation {
                 })
                 .collect(),
             governance_history: Vec::new(),
+            camp_stress: vec![CampStress::default(); camp_count],
         };
         sim.evaluate_leadership_and_faith();
         sim.evaluate_governance();
@@ -542,6 +546,7 @@ impl Simulation {
         // Stage 6: Fauna, Faith, Governance & Historical Era Evaluation
         self.fauna.step_all(&mut self.rng, &self.grid);
         self.evaluate_leadership_and_faith();
+        self.evaluate_stressors();
         self.evaluate_governance();
         self.culture.evaluate_era(
             &self.discovery,
