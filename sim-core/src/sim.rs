@@ -292,7 +292,9 @@ impl HumanPopulation {
             reed: 0,
             clay: 0,
             stone: 0,
-            food: 2,
+            // Children start with a packed food store so a long first foraging
+            // walk cannot starve them outright.
+            food: if parents.is_some() { 4 } else { 2 },
         });
         self.gear.push(Gear::default());
         self.spouse_id.push(None);
@@ -440,17 +442,57 @@ impl Simulation {
         let mut grid = WorldGrid::generate(seed, camp_count);
         let mut camps = Vec::with_capacity(camp_count);
 
-        // Place 5 well-separated founding camps
+        // Place 5 well-separated founding camps on habitable, watered, timbered
+        // sites. A camp founded on bare high ground starves in its first winter
+        // — that is a placement failure, not a governance failure, and the
+        // design requires well-governed populations to survive stressors.
         while camps.len() < camp_count {
-            let r = rng.range_i32(45, ROWS as i32 - 45);
-            let c = rng.range_i32(55, COLS as i32 - 55);
-            if !grid.is_passable(r, c) {
-                continue;
+            let mut best: Option<(i32, i32)> = None;
+            let mut best_score = i32::MIN;
+            for _ in 0..800 {
+                let r = rng.range_i32(45, ROWS as i32 - 45);
+                let c = rng.range_i32(55, COLS as i32 - 55);
+                if !grid.is_passable(r, c) {
+                    continue;
+                }
+                let far_enough = camps.iter().all(|existing: &FoundingCamp| {
+                    ((existing.r - r) as f32).hypot((existing.c - c) as f32) >= 85.0
+                });
+                if !far_enough {
+                    continue;
+                }
+                let idx = WorldGrid::idx(r, c);
+                if grid.elevation[idx] > 0.60 || grid.moisture[idx] < 0.40 {
+                    continue;
+                }
+                let score = (grid.timber[idx] * 10.0
+                    + grid.freshwater[idx] * 6.0
+                    + grid.moisture[idx] * 2.0) as i32;
+                if score > best_score {
+                    best_score = score;
+                    best = Some((r, c));
+                }
             }
-            let far_enough = camps.iter().all(|existing: &FoundingCamp| {
-                ((existing.r - r) as f32).hypot((existing.c - c) as f32) >= 85.0
-            });
-            if far_enough {
+            let (r, c) = match best {
+                Some(site) => site,
+                None => {
+                    // Pathological seed: fall back to any passable far cell.
+                    let mut site = None;
+                    while site.is_none() {
+                        let r = rng.range_i32(45, ROWS as i32 - 45);
+                        let c = rng.range_i32(55, COLS as i32 - 55);
+                        if grid.is_passable(r, c)
+                            && camps
+                                .iter()
+                                .all(|e| ((e.r - r) as f32).hypot((e.c - c) as f32) >= 85.0)
+                        {
+                            site = Some((r, c));
+                        }
+                    }
+                    site.unwrap()
+                }
+            };
+            {
                 let camp_id = camps.len();
                 let faction = CLAN_FACTIONS[camp_id % CLAN_FACTIONS.len()];
                 camps.push(FoundingCamp {
@@ -698,23 +740,81 @@ impl Simulation {
             for _ in 0..steps {
                 let dr = (self.humans.target_r[i] - self.humans.r[i]).signum();
                 let dc = (self.humans.target_c[i] - self.humans.c[i]).signum();
-                let nr = self.humans.r[i] + dr;
-                let nc = self.humans.c[i] + dc;
-                if self.grid.is_passable(nr, nc) {
-                    self.humans.r[i] = nr;
-                    self.humans.c[i] = nc;
-                    self.humans.sub_x[i] = ((self.humans.sub_x[i] as i8 + dc as i8 + 8) & 7) as u8;
-                    self.humans.sub_y[i] = ((self.humans.sub_y[i] as i8 + dr as i8 + 8) & 7) as u8;
-                    self.grid.record_step(
-                        nr,
-                        nc,
-                        self.humans.sub_x[i],
-                        self.humans.sub_y[i],
-                        has_stone,
-                    );
+                // Diagonal-first, then the two orthogonal steps, then a rotated
+                // sidestep. Diagonal-only greedy movement pins humans against
+                // impassable bands (rivers, rock slopes) forever: they starve
+                // at the bank with a food target one cell beyond it.
+                // Rotation derived from the human's own state, NOT the global
+                // RNG: drawing here would shift the tick-to-tick RNG stream and
+                // change road-sprint rolls for every human after this one.
+                let rot =
+                    ((i as i32 + self.humans.r[i] + self.humans.c[i]) % 4).rem_euclid(4) as usize;
+                let sidesteps = [(1i32, 0i32), (0, 1), (-1, 0), (0, -1)];
+                let candidates: [(i32, i32); 7] = [
+                    (dr, dc),
+                    (dr, 0),
+                    (0, dc),
+                    sidesteps[rot],
+                    sidesteps[(rot + 1) % 4],
+                    sidesteps[(rot + 2) % 4],
+                    sidesteps[(rot + 3) % 4],
+                ];
+                for &(sr, sc) in &candidates {
+                    if sr == 0 && sc == 0 {
+                        continue;
+                    }
+                    let nr = self.humans.r[i] + sr;
+                    let nc = self.humans.c[i] + sc;
+                    if self.grid.is_passable(nr, nc) {
+                        self.humans.r[i] = nr;
+                        self.humans.c[i] = nc;
+                        self.humans.sub_x[i] =
+                            ((self.humans.sub_x[i] as i8 + sc as i8 + 8) & 7) as u8;
+                        self.humans.sub_y[i] =
+                            ((self.humans.sub_y[i] as i8 + sr as i8 + 8) & 7) as u8;
+                        self.grid.record_step(
+                            nr,
+                            nc,
+                            self.humans.sub_x[i],
+                            self.humans.sub_y[i],
+                            has_stone,
+                        );
+                        break;
+                    }
                 }
             }
         }
+    }
+
+    /// Warmth bonus from camp buildings within one cell: a shelter blocks most
+    /// of the chill, a hearth roughly half as much. Structures must matter —
+    /// otherwise every camp freezes beside its own hearth, and the warmth gate
+    /// (>= 40 for births/marriage) blocks reproduction forever.
+    fn shelter_warmth(&self, i: usize) -> f32 {
+        let mut best: f32 = 0.0;
+        let r = self.humans.r[i];
+        let c = self.humans.c[i];
+        for dr in -1..=1 {
+            for dc in -1..=1 {
+                let rr = r + dr;
+                let cc = c + dc;
+                if rr < 0 || cc < 0 || rr >= ROWS as i32 || cc >= COLS as i32 {
+                    continue;
+                }
+                let sid = self.grid.structure_grid[WorldGrid::idx(rr, cc)];
+                if sid < 0 {
+                    continue;
+                }
+                let bonus = match self.grid.structures[sid as usize].kind {
+                    StructureKind::Shelter => 7.0,
+                    StructureKind::Hearth => 3.5,
+                    StructureKind::Kiln => 2.0,
+                    _ => 0.0,
+                };
+                best = best.max(bonus);
+            }
+        }
+        best
     }
 
     fn stage_physiology(&mut self) {
@@ -733,8 +833,9 @@ impl Simulation {
 
             let eff_temp = self.grid.effective_temp[idx];
             let cloak_bonus = if self.humans.gear[i].cloak { 6.5 } else { 0.0 };
-            if eff_temp + cloak_bonus < 10.0 {
-                let chill = (10.0 - (eff_temp + cloak_bonus)) * 0.45;
+            let shelter_bonus = self.shelter_warmth(i);
+            if eff_temp + cloak_bonus + shelter_bonus < 10.0 {
+                let chill = (10.0 - (eff_temp + cloak_bonus + shelter_bonus)) * 0.45;
                 self.humans.warmth[i] = (self.humans.warmth[i] - chill).clamp(10.0, 100.0);
             } else {
                 self.humans.warmth[i] = (self.humans.warmth[i] + 2.5).clamp(10.0, 100.0);
@@ -752,6 +853,12 @@ impl Simulation {
             // death is never recorded twice.
             if self.humans.kcal[i] < 800.0 {
                 self.humans.health[i] -= 1.5;
+            } else if self.humans.kcal[i] >= 1200.0 && self.humans.warmth[i] >= 40.0 {
+                // Recovery: a well-fed, warm human heals. Without this, one
+                // acute famine episode (a long foraging walk, a birth cost)
+                // chips health permanently and kills days after the famine
+                // ends — every camp then starves with full bellies.
+                self.humans.health[i] = (self.humans.health[i] + 0.35).min(100.0);
             }
             if self.humans.health[i] <= 0.0 && self.humans.alive[i] {
                 self.humans.alive[i] = false;
@@ -867,33 +974,49 @@ impl Simulation {
                         }
 
                         let gear = &mut self.humans.gear[i];
-                        if !gear.tool
-                            && self.discovery.has_recipe(RecipeKind::FlintBlade)
-                            && inv.stone >= 1
-                        {
-                            inv.stone -= 1;
-                            gear.tool = true;
+                        // Practice restores memory: attempting a recipe that
+                        // knowledge fade (card 4) forgot re-learns it, so a
+                        // forgotten tech can come back through use instead of
+                        // being lost forever.
+                        if !gear.tool && inv.stone >= 1 {
+                            if self.discovery.has_recipe(RecipeKind::FlintBlade) {
+                                inv.stone -= 1;
+                                gear.tool = true;
+                            } else if self.rng.f32() < 0.02 {
+                                self.discovery.unlock_recipe(RecipeKind::FlintBlade);
+                                inv.stone -= 1;
+                                gear.tool = true;
+                            }
                         }
-                        if !gear.cloak
-                            && self.discovery.has_recipe(RecipeKind::ReedCloak)
-                            && inv.reed >= 1
-                        {
-                            inv.reed -= 1;
-                            gear.cloak = true;
+                        if !gear.cloak && inv.reed >= 1 {
+                            if self.discovery.has_recipe(RecipeKind::ReedCloak) {
+                                inv.reed -= 1;
+                                gear.cloak = true;
+                            } else if self.rng.f32() < 0.02 {
+                                self.discovery.unlock_recipe(RecipeKind::ReedCloak);
+                                inv.reed -= 1;
+                                gear.cloak = true;
+                            }
                         }
-                        if !gear.pottery
-                            && self.discovery.has_recipe(RecipeKind::ClayAmphora)
-                            && inv.clay >= 1
-                        {
-                            inv.clay -= 1;
-                            gear.pottery = true;
+                        if !gear.pottery && inv.clay >= 1 {
+                            if self.discovery.has_recipe(RecipeKind::ClayAmphora) {
+                                inv.clay -= 1;
+                                gear.pottery = true;
+                            } else if self.rng.f32() < 0.02 {
+                                self.discovery.unlock_recipe(RecipeKind::ClayAmphora);
+                                inv.clay -= 1;
+                                gear.pottery = true;
+                            }
                         }
-                        if !gear.metal
-                            && self.discovery.has_recipe(RecipeKind::BronzeAdze)
-                            && inv.stone >= 2
-                        {
-                            inv.stone -= 2;
-                            gear.metal = true;
+                        if !gear.metal && inv.stone >= 2 {
+                            if self.discovery.has_recipe(RecipeKind::BronzeAdze) {
+                                inv.stone -= 2;
+                                gear.metal = true;
+                            } else if self.rng.f32() < 0.02 {
+                                self.discovery.unlock_recipe(RecipeKind::BronzeAdze);
+                                inv.stone -= 2;
+                                gear.metal = true;
+                            }
                         }
                     }
                 }
@@ -968,9 +1091,10 @@ impl Simulation {
 
         if self.humans.kcal[i] < 1150.0 && self.humans.inv[i].food == 0 {
             self.humans.action[i] = ActionKind::Foraging;
-            let (tr, tc) = self.pick_nearby_target(camp_r, camp_c, 16, |g, idx| {
-                g.timber[idx] > 0.35 || g.reed[idx] > 0.30
-            });
+            // Timber only: reed marshes yield no food, so a hungry human sent
+            // to a reed cell stands there starving with an empty pack.
+            let (tr, tc) =
+                self.pick_nearby_target(camp_r, camp_c, 16, |g, idx| g.timber[idx] > 0.35);
             self.humans.target_r[i] = tr;
             self.humans.target_c[i] = tc;
             return;
@@ -1202,8 +1326,10 @@ impl Simulation {
                 && self.rng.f32() < 0.06
             {
                 pending_births.push((a, b));
-                self.humans.kcal[a] -= 260.0;
-                self.humans.kcal[b] -= 220.0;
+                // Childbirth costs energy, but never below the starvation
+                // line: a birth must not be a death sentence for the parents.
+                self.humans.kcal[a] = (self.humans.kcal[a] - 260.0).max(900.0);
+                self.humans.kcal[b] = (self.humans.kcal[b] - 220.0).max(900.0);
             }
         }
 
