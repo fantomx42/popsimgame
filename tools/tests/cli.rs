@@ -60,3 +60,39 @@ fn out_flag_writes_report_file() {
     assert!(contents.contains("Simulated") || contents.contains("seed"));
     let _ = std::fs::remove_file(&tmp);
 }
+
+#[test]
+fn report_shows_governance_divergence() {
+    let out = tools_bin().output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let start = stdout
+        .find("Governance (")
+        .unwrap_or_else(|| panic!("report must print a governance section:\n{stdout}"));
+    let end = stdout.find("\nViolations").unwrap_or(stdout.len());
+    let section = &stdout[start..end];
+    assert!(
+        section.contains("Shaman-Theocracy") && section.contains("War Chief"),
+        "camps must hold divergent governance forms:\n{section}"
+    );
+    let values: Vec<String> = section
+        .lines()
+        .filter(|l| l.contains("legitimacy"))
+        .filter_map(|l| {
+            l.split("legitimacy ")
+                .nth(1)
+                .map(|r| r.split('|').next().unwrap().trim().to_string())
+        })
+        .collect();
+    assert!(
+        values.len() >= 2,
+        "governance section must list the camps:\n{section}"
+    );
+    assert!(
+        values.iter().any(|v| v != &values[0]),
+        "legitimacy must diverge across camps: {values:?}"
+    );
+    assert!(
+        stdout.contains("Governance changes ("),
+        "report must print the governance-change log:\n{stdout}"
+    );
+}

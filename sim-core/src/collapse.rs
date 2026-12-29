@@ -983,4 +983,55 @@ mod tests {
             "migrated households must land in a living camp"
         );
     }
+
+    /// P0.6 dual acceptance: same stressor seed, divergent governance.
+    /// Camps 0 and 1 receive the identical raid stressor and differ only in
+    /// governance form (shaped through the reputation knob). The war-chief
+    /// camp survives while the autonomous camp collapses; the counterfactual
+    /// run — camp 0 autonomous too — collapses camp 0 as well, attributing
+    /// the divergence to governance rather than the stressor.
+    #[test]
+    fn dual_run_governance_divergence_attribution() {
+        let run = |rep0: u8| -> (bool, bool) {
+            let mut sim = Simulation::new(42);
+            sim.culture.shaman_id = None;
+            sim.culture.elder_id = None;
+            for i in 0..sim.humans.len() {
+                if sim.humans.camp_id[i] == 0 || sim.humans.camp_id[i] == 1 {
+                    sim.humans.piety[i] = 40;
+                    sim.humans.age_years[i] = 20;
+                    sim.humans.reputation[i] = if sim.humans.camp_id[i] == 0 { rep0 } else { 40 };
+                }
+            }
+            // Identical raid stressor on both test camps and every neighbour.
+            for o in 0..sim.camps.len() {
+                for &p in &[0usize, 1usize] {
+                    if o != p {
+                        sim.culture.adjust_camp_relation(p, o, -100.0);
+                        sim.culture.adjust_camp_relation(o, p, -100.0);
+                    }
+                }
+            }
+            for _ in 0..500 {
+                sim.evaluate_stressors();
+                sim.evaluate_governance();
+                sim.evaluate_collapse();
+            }
+            (
+                sim.camp_collapse[0].is_some(),
+                sim.camp_collapse[1].is_some(),
+            )
+        };
+        let (c0_war_chief, c1_autonomy) = run(70);
+        assert!(
+            !c0_war_chief && c1_autonomy,
+            "well-governed camp must survive the raids, poorly governed must collapse"
+        );
+        let (c0_autonomy, _) = run(40);
+        assert!(
+            c0_autonomy,
+            "counterfactual: same stressor on an autonomous camp must collapse it —
+             the divergence is attributable to governance"
+        );
+    }
 }
