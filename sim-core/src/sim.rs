@@ -723,6 +723,11 @@ impl Simulation {
     fn stage_movement_and_paths(&mut self) {
         let has_stone = self.discovery.has_resource(ResourceKind::Stone);
         for i in 0..self.humans.len() {
+            // The dead stay dead: corpses keep their last target and would
+            // otherwise shuffle toward it every hour.
+            if !self.humans.alive[i] {
+                continue;
+            }
             let speed_mult = self
                 .grid
                 .road_speed_multiplier(self.humans.r[i], self.humans.c[i]);
@@ -820,6 +825,10 @@ impl Simulation {
 
     fn stage_physiology(&mut self) {
         for i in 0..self.humans.len() {
+            // Corpses do not metabolise.
+            if !self.humans.alive[i] {
+                continue;
+            }
             let idx = WorldGrid::idx(self.humans.r[i], self.humans.c[i]);
             let slope_cost = 1.0 + self.grid.slope_deg[idx] * 0.035;
 
@@ -878,6 +887,10 @@ impl Simulation {
 
     fn stage_work_and_construction(&mut self) {
         for i in 0..self.humans.len() {
+            // Corpses do not discover, harvest or build.
+            if !self.humans.alive[i] {
+                continue;
+            }
             let camp_id = self.humans.camp_id[i];
             // Collapsed camps are inert: skip discovery, building & harvest.
             if self.camp_collapse[camp_id].is_some() {
@@ -1201,6 +1214,11 @@ impl Simulation {
         let mut pending_births: Vec<(usize, usize)> = Vec::new();
 
         for a in 0..initial_len {
+            // Corpses do not socialise: no quarrels, courtship, marriage or
+            // childbirth with the dead.
+            if !self.humans.alive[a] {
+                continue;
+            }
             let r_a = self.humans.r[a];
             let c_a = self.humans.c[a];
             let id_a = self.humans.ids[a];
@@ -1226,6 +1244,7 @@ impl Simulation {
             if peer_idx.is_none() {
                 for b in 0..initial_len {
                     if a != b
+                        && self.humans.alive[b]
                         && (self.humans.r[b] - r_a).abs() <= 3
                         && (self.humans.c[b] - c_a).abs() <= 3
                     {
@@ -1463,6 +1482,12 @@ impl Simulation {
         let mut best_elder_score = -1.0_f32;
 
         for i in 0..self.humans.len() {
+            // Only the living vote: a dead elder (age/rep scores favour the
+            // aged) must not win the shaman or elder office, and corpses must
+            // not drag the culture averages.
+            if !self.humans.alive[i] {
+                continue;
+            }
             let p = self.humans.piety[i] as f32;
             let v = self.humans.iq[i].v as f32;
             let age = self.humans.age_years[i] as f32;
@@ -1487,7 +1512,7 @@ impl Simulation {
             }
         }
 
-        let n = self.humans.len() as i32;
+        let n = self.humans.living().max(1) as i32;
         self.culture.shaman_id = Some(best_shaman_id);
         self.culture.elder_id = Some(best_elder_id);
         self.culture.mean_piety = (piety_sum as i32 / n) as u8;
@@ -1498,6 +1523,9 @@ impl Simulation {
 
     pub fn hold_sacred_rite(&mut self) {
         for i in 0..self.humans.len() {
+            if !self.humans.alive[i] {
+                continue;
+            }
             self.humans.piety[i] = self.humans.piety[i].saturating_add(12).min(100);
             self.humans.morals[i].adjust(MoralAxis::Sacrilege, -14);
             self.humans.morals[i].adjust(MoralAxis::Wrath, -8);
@@ -1514,6 +1542,9 @@ impl Simulation {
             }
         }
         for i in 0..self.humans.len() {
+            if !self.humans.alive[i] {
+                continue;
+            }
             self.humans.morals[i].adjust(MoralAxis::Wrath, -12);
             self.humans.morals[i].adjust(MoralAxis::Pride, -10);
             for bond in self.humans.bonds[i].values_mut() {
@@ -1914,5 +1945,68 @@ mod spouse_priority_tests {
             sim.humans.births > before,
             "spouse-priority pairing must let the couple reproduce"
         );
+    }
+}
+
+#[cfg(test)]
+mod corpse_tests {
+    use super::*;
+
+    /// Regression pin: the dead do not participate. Before the alive guards,
+    /// corpses walked toward their last target, metabolised, harvested and
+    /// built, quarrelled (218M quarrels in a 200y run), married and could
+    /// even win the shaman office — every one of those corrupted the
+    /// legible-causality promise in goals.md.
+    #[test]
+    fn the_dead_do_not_move_metabolise_or_work() {
+        let mut sim = Simulation::new(13);
+        let i = 0usize;
+        sim.humans.alive[i] = false;
+        // A target far from the corpse's grave: movement and work stages must
+        // both ignore it.
+        sim.humans.target_r[i] = sim.humans.r[i] + 5;
+        sim.humans.target_c[i] = sim.humans.c[i];
+        let (r0, c0) = (sim.humans.r[i], sim.humans.c[i]);
+        let kcal0 = sim.humans.kcal[i];
+        let hyd0 = sim.humans.hydration[i];
+
+        for _ in 0..24 {
+            sim.step_hour();
+        }
+
+        assert_eq!(
+            (sim.humans.r[i], sim.humans.c[i]),
+            (r0, c0),
+            "a corpse must not walk toward its last target"
+        );
+        assert_eq!(sim.humans.kcal[i], kcal0, "a corpse must not metabolise");
+        assert_eq!(
+            sim.humans.hydration[i], hyd0,
+            "a corpse must not dehydrate"
+        );
+    }
+
+    #[test]
+    fn a_corpse_cannot_win_the_shaman_office() {
+        let mut sim = Simulation::new(11);
+        // Give human 0 every leadership-relevant stat, then kill them: the
+        // old code scored corpses too, and age*0.5 + rep*0.5 favoured the
+        // dead (they die old).
+        sim.humans.piety[0] = 100;
+        sim.humans.age_years[0] = 600;
+        sim.humans.reputation[0] = 100;
+        sim.humans.alive[0] = false;
+
+        sim.evaluate_leadership_and_faith();
+
+        let shaman = sim.culture.shaman_id.expect("a shaman is always chosen");
+        let j = sim.humans.index_of(shaman).expect("shaman id resolves");
+        assert!(
+            sim.humans.alive[j],
+            "a corpse must not hold the shaman office"
+        );
+        let elder = sim.culture.elder_id.expect("an elder is always chosen");
+        let k = sim.humans.index_of(elder).expect("elder id resolves");
+        assert!(sim.humans.alive[k], "a corpse must not hold the elder office");
     }
 }

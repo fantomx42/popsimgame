@@ -30,7 +30,6 @@ fn main() {
         let mut married = 0;
         let mut fertile_unmarried = 0;
         let mut eligible_couples = 0;
-        let mut eligible_seen = 0;
         for i in 0..sim.humans.len() {
             if !sim.humans.alive[i] {
                 continue;
@@ -49,7 +48,6 @@ fn main() {
                             && sim.humans.warmth[j] >= 40.0
                         {
                             eligible_couples += 1;
-                            eligible_seen += 1;
                         }
                     }
                 }
@@ -63,9 +61,8 @@ fn main() {
         eligible_couples /= 2; // counted from both sides
         let collapsed = sim.camp_collapse.iter().filter(|c| c.is_some()).count();
         println!(
-            "y{year:2}: live {:3} births {:3} deaths {:3} (st {:3} oa {:3}) marr {:2} fert_un {:2} elig_cp {:2} collapsed {}",
-            sim.humans.living(), births, d_starv + d_old, d_starv, d_old, marriages, fertile_unmarried, eligible_couples, collapsed
+            "y{year:2}: live {:3} births {:3} deaths {:3} (st {:3} oa {:3}) marr {:2} mard {:2} fert_un {:2} elig_cp {:2} collapsed {}",
+            sim.humans.living(), births, d_starv + d_old, d_starv, d_old, marriages, married, fertile_unmarried, eligible_couples, collapsed
         );
-        let _ = eligible_seen;
     }
 }

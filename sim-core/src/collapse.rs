@@ -627,8 +627,12 @@ impl Simulation {
     pub fn evaluate_stressors(&mut self) {
         let camp_count = self.camps.len();
 
-        // Fever cases run their course and recover.
+        // Fever cases run their course and recover. Corpses are skipped —
+        // the dead do not convalesce.
         for i in 0..self.humans.len() {
+            if !self.humans.alive[i] {
+                continue;
+            }
             if let Some(d) = &mut self.humans.disease[i] {
                 d.remaining_hours = d.remaining_hours.saturating_sub(1);
                 if d.remaining_hours == 0 {

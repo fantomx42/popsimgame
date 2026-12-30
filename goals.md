@@ -43,11 +43,23 @@ Playtest questions — what "working" means:
 4. After a collapse, is there anything left worth watching (ruins, lore, taboo)?
 
 ## Open questions
-- What collapse mechanisms do we model first?
-- How long should runs be — years, centuries, millennia?
+- ~~What collapse mechanisms do we model first?~~ — resolved (card 1): stressors
+  (raids, fever, crowding) are *failure branches of governance*, never the default
+  engine — a well-governed camp buffers them and survives. Which mechanism bites
+  depends on the camp's governance form, its legitimacy and its food security
+  (`collapse.rs::evaluate_stressors` + `evaluate_governance`).
+- ~~How long should runs be — years, centuries, millennia?~~ — resolved (card 6):
+  time is unbounded. `tools --hours <u64>` runs any length (the day counter refuses
+  to wrap); `--progress` emits an in-world heartbeat every 30 days. Births fill
+  vacancies 1:1 as generations turn over, so populations plateau at the world cap
+  rather than exploding and millennia-scale runs stay bounded and watchable.
 - ~~Whisper-intervention scope~~ — resolved (card 5): the observer may nudge a
   camp's governance legitimacy (steady counsel), one *existing* bond's trust and
   affinity (encouraged kinship), or one human's reputation (quiet honor).
   Bounds: 3 whispers per in-world day, ±5 per meter, invalid targets refused,
   every spend audited in `whisper_log` so runs stay reproducible.
-- How should ruins/knowledge-fade work mechanically (decay rate, visible decay, persistence)?
+- ~~How should ruins/knowledge-fade work mechanically?~~ — resolved (cards 2 + 4):
+  a collapsed camp's structures become ruins that hold at full integrity for a
+  decay window, then fade (render draws them by remaining integrity); knowledge
+  decays on its own schedule — blueprints/recipes/lore slip away unless actively
+  practiced, so what a society remembers is a story, not a database.

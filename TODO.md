@@ -31,33 +31,36 @@
 - [x] 21 sim-core tests (regression pins: committed foraging target + widowhood frees survivor)
 - [x] Spouse-priority pairing (`sim.rs` stage_social_and_kinship): the first-neighbour rule paired each human with the *lowest-index* human in range, so spouses (higher-index, born later) were almost never each other's peer and the childbirth check never fired for co-located couples — seed 42 aged out to extinction by ~year 68. Now a human whose spouse is within social range spends the hour with them (dedup via `a < b` so both sides don't double-record a conception). Birth pipeline census (`examples/birth_pipeline.rs`): population now stable at the 84 cap for 70 straight years, births fill every vacancy 1:1 (generational turnover working as designed)
 - [x] 22 sim-core tests (regression pin: spouse-priority lets a couple whose spouses are not each other's first neighbour reproduce)
+- [x] The dead do not participate: alive guards on every human stage loop (movement, physiology, work/harvest/build, social/quarrel/courtship/marriage/birth, leadership voting, sacred rite, feast, fever decay). Corpses had been walking to their last target, metabolising, harvesting, quarrelling (218M quarrels in a 200y run) and could win the shaman office (age/rep scores favour the dead) — every one of those broke the legible-causality promise in goals.md. Culture averages now divide by the living count, not the corpse-inflated len
+- [x] 24 sim-core tests (regression pins: corpse doesn't move/metabolise/work + corpse can't win leadership)
 
 ## In work
 
-- 200-year boundedness verification (`tools --seed 42 --years 200`) — running after the spouse-priority fix
+- 200-year boundedness verification (`tools --seed 42 --years 200`) — re-running after the alive guards
 
-## Not started (priority order — see "Suggested order" below)
+## Not started
 
-1. **Emergent collapse mechanisms** (starvation, war, disease, migration, resource depletion, …) — the key open question
-   - Touches: `sim-core/src/sim.rs`, `sim-core/src/grid.rs`, `sim-core/src/social.rs`
-2. **Ruins** left by collapsed societies (physical, visible on the map)
-   - Touches: `sim-core/src/grid.rs`, `sim-core/src/social.rs`, `render/src/main.rs`, `tools/src/report.rs`
-3. **Cultural effects persisting after collapse** (traditions, taboos, folklore)
-   - Touches: `sim-core/src/social.rs`
-4. **Knowledge that fades over time** (tech/skills decay; what is remembered vs. forgotten)
-   - Touches: `sim-core/src/social.rs`, `sim-core/src/sim.rs`
-5. **Small "whisper" interventions** (observer + tiny nudges, not omnipotence)
-   - Touches: `sim-core/src/sim.rs`, `render/src/main.rs`, `tools/src/main.rs`
-6. **Unbounded-time runs + performance** (millennia-scale)
-   - Touches: `sim-core/src/grid.rs`, `sim-core/src/sim.rs`, `tools/src/main.rs`, `tools/src/report.rs`
-7. **Goal doc for the player experience** (see `goals.md`)
-   - Touches: `goals.md`, `README.md`
+All seven vision cards shipped (see Done + git log). Remaining candidates, in rough priority order:
+
+1. **Millennia-scale verification** — run `tools --seed 42 --hours <1000y>` (and a couple of
+   other seeds) to confirm the stable-cap world holds at scale; card 6 made runs unbounded,
+   but only 200y has been proven end-to-end.
+2. **Renderer sync pass** — confirm `render` shows governance forms/legitimacy, era, ruins and
+   whispers consistently with the sim (cards 2 + 5 touched it; later sim changes not yet
+   re-verified against the HUD/inspector).
+3. **goals.md open-questions cleanup** — collapse mechanisms, run length and ruin/knowledge
+   mechanics are all resolved by shipped cards; fold the answers back into the doc.
+4. **Godot MCP exploration** — the user installed a Godot MCP overnight; no task defined yet.
+   Ask what they want prototyped in Godot before acting (do NOT unilaterally rewrite the
+   winit/Vulkan/egui renderer).
 
 ## Suggested order
 
-1 (collapse mechanisms) → 2 (ruins) → 3 (cultural effects) → 4 (knowledge fade) → 5 (whispers) → 6 (unbounded runs) → 7 (player-experience goal doc)
+1 (millennia verification) → 2 (renderer sync) → 3 (goals.md cleanup) → 4 (ask about Godot)
 
-Reasoning: collapse mechanisms is the key open question in `goals.md`; ruins / knowledge-fade / cultural effects are the consequences of collapse and depend on it; whispers need a collapsed-vs-living state to nudge; unbounded runs is a scale/performance pass that comes once mechanisms exist; the goal doc is the last piece of the vision story.
+Reasoning: verification proves the survival work at scale before anything else; the renderer is
+the observer's window and must match the sim; the goals doc is a small polish; Godot needs a
+decision from the user first.
 
 ## Ideas (append here as they come up)
 
@@ -65,5 +68,6 @@ Reasoning: collapse mechanisms is the key open question in `goals.md`; ruins / k
 
 ## Verification
 
-- `grep -c '^- ' TODO.md` is ≥ 10 (vision quote + done checklist + not-started + ideas); all 7 not-started items present.
+- `cargo test --workspace` green (43 tests as of the spouse-priority fix).
 - `tools` still exits 0 after any changes: `cargo run --release -p tools` → exit 0, ending with `Violations (0): (none)`.
+- Demography probes: `examples/demography_probe` (60y) and `examples/birth_pipeline` (70y census) show a stable, non-extinct world on seed 42.
