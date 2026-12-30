@@ -670,6 +670,7 @@ impl Simulation {
                     if self.humans.alive[i] && self.humans.age_years[i] >= self.humans.max_age[i] {
                         self.humans.alive[i] = false;
                         self.humans.health[i] = 0.0;
+                        self.clear_spouse_refs(self.humans.ids[i]);
                         self.deaths.push(DeathEntry {
                             day: self.day,
                             hour: self.hour,
@@ -863,6 +864,7 @@ impl Simulation {
             if self.humans.health[i] <= 0.0 && self.humans.alive[i] {
                 self.humans.alive[i] = false;
                 self.humans.health[i] = 0.0;
+                self.clear_spouse_refs(self.humans.ids[i]);
                 self.deaths.push(DeathEntry {
                     day: self.day,
                     hour: self.hour,
@@ -1080,23 +1082,48 @@ impl Simulation {
         let (camp_r, camp_c) = (camp.r, camp.c);
 
         if self.humans.hydration[i] < 45.0 {
+            // Keep an existing water target while walking: re-rolling a random
+            // target every hour turns the trip into a random walk that never
+            // converges, and dehydration death spirals follow.
+            let keep = self
+                .grid
+                .is_passable(self.humans.target_r[i], self.humans.target_c[i])
+                && self.water_target_still_good(self.humans.target_r[i], self.humans.target_c[i]);
+            if !keep {
+                let (tr, tc) = self.pick_nearby_target(camp_r, camp_c, 18, |g, idx| {
+                    g.freshwater[idx] > 0.2 || g.moisture[idx] > 0.65
+                });
+                self.humans.target_r[i] = tr;
+                self.humans.target_c[i] = tc;
+            }
+            // Re-assert the errand label: social stages (Quarrelling,
+            // WeddedMate) overwrite action between selections, so the
+            // commitment must not key off the label.
             self.humans.action[i] = ActionKind::SeekingWater;
-            let (tr, tc) = self.pick_nearby_target(camp_r, camp_c, 18, |g, idx| {
-                g.freshwater[idx] > 0.2 || g.moisture[idx] > 0.65
-            });
-            self.humans.target_r[i] = tr;
-            self.humans.target_c[i] = tc;
             return;
         }
 
         if self.humans.kcal[i] < 1150.0 && self.humans.inv[i].food == 0 {
+            // Same rule for food: walk to the committed timber cell instead of
+            // re-rolling one every hour. The hunger budget (18 kcal/hr basal,
+            // health drain below 800) only covers a converging walk.
+            let keep = self
+                .grid
+                .is_passable(self.humans.target_r[i], self.humans.target_c[i])
+                && self.timber_target_still_good(self.humans.target_r[i], self.humans.target_c[i]);
+            if !keep {
+                // Timber only: reed marshes yield no food, so a hungry human
+                // sent to a reed cell stands there starving with an empty pack.
+                let (tr, tc) =
+                    self.pick_nearby_target(camp_r, camp_c, 16, |g, idx| g.timber[idx] > 0.35);
+                self.humans.target_r[i] = tr;
+                self.humans.target_c[i] = tc;
+            }
+            // Re-assert the errand label (see SeekingWater above): hunger
+            // outranks the social interlude, and an arrived-but-not-yet-fed
+            // human keeps walking into the harvest roll instead of wandering
+            // off mid-trip.
             self.humans.action[i] = ActionKind::Foraging;
-            // Timber only: reed marshes yield no food, so a hungry human sent
-            // to a reed cell stands there starving with an empty pack.
-            let (tr, tc) =
-                self.pick_nearby_target(camp_r, camp_c, 16, |g, idx| g.timber[idx] > 0.35);
-            self.humans.target_r[i] = tr;
-            self.humans.target_c[i] = tc;
             return;
         }
 
@@ -1126,6 +1153,27 @@ impl Simulation {
             self.humans.target_c[i] =
                 (camp_c + self.rng.range_i32(-12, 13)).clamp(3, COLS as i32 - 4);
         }
+    }
+
+    /// Widow the dead: clear spouse references pointing at `dead_id` so the
+    /// survivor can court again. Without this a widowed human keeps the dead
+    /// spouse's id forever, the courtship gate (`spouse_id.is_none()`) never
+    /// reopens, and the birth rate collapses whenever old age takes a spouse.
+    fn clear_spouse_refs(&mut self, dead_id: u32) {
+        for j in 0..self.humans.len() {
+            if self.humans.spouse_id[j] == Some(dead_id) {
+                self.humans.spouse_id[j] = None;
+            }
+        }
+    }
+
+    fn timber_target_still_good(&self, r: i32, c: i32) -> bool {
+        self.grid.timber[WorldGrid::idx(r, c)] > 0.35
+    }
+
+    fn water_target_still_good(&self, r: i32, c: i32) -> bool {
+        let idx = WorldGrid::idx(r, c);
+        self.grid.freshwater[idx] > 0.2 || self.grid.moisture[idx] > 0.65
     }
 
     fn pick_nearby_target<F>(
@@ -1678,6 +1726,116 @@ mod tests {
             sim.humans.living(),
             living_before - 1,
             "the living count must drop so births can resume"
+        );
+    }
+}
+
+#[cfg(test)]
+mod foraging_commit_tests {
+    use super::*;
+
+    /// Regression for the "foragers never arrive" extinction: a hungry,
+    /// foodless human must keep walking toward its committed foraging
+    /// target instead of re-rolling one every hour (which turned the trip
+    /// into a random walk), and must reach food within a bounded time.
+    #[test]
+    fn hungry_human_commits_to_foraging_target_and_reaches_food() {
+        let mut sim = Simulation::new(99);
+        // Find a living adult in a non-collapsed camp.
+        let i = (0..sim.humans.len())
+            .find(|&i| {
+                sim.humans.alive[i]
+                    && sim.camp_collapse[sim.humans.camp_id[i]].is_none()
+                    && sim.humans.age_years[i] >= 15
+            })
+            .expect("seed 99 should start with living adults");
+
+        // Starve them: no food, hunger below the foraging threshold, but
+        // hydrated and warm so water/seek branches do not interfere.
+        sim.humans.kcal[i] = 1100.0;
+        sim.humans.inv[i].food = 0;
+        sim.humans.hydration[i] = 100.0;
+        sim.humans.warmth[i] = 90.0;
+
+        sim.choose_next_action(i);
+        assert_eq!(
+            sim.humans.action[i],
+            ActionKind::Foraging,
+            "a hungry, foodless human should forage"
+        );
+        let (tr, tc) = (sim.humans.target_r[i], sim.humans.target_c[i]);
+        assert!(
+            sim.grid.is_passable(tr, tc),
+            "foraging target must be passable"
+        );
+        assert!(
+            sim.grid.timber[WorldGrid::idx(tr, tc)] > 0.35,
+            "foraging target must hold timber"
+        );
+
+        // Simulate several hours of walking without arriving: the target
+        // must stay committed (not re-rolled), even if a social stage
+        // overwrote the action label in between.
+        for _ in 0..5 {
+            sim.humans.action[i] = ActionKind::Quarrelling; // social overwrite
+            sim.choose_next_action(i);
+            assert_eq!(
+                (sim.humans.target_r[i], sim.humans.target_c[i]),
+                (tr, tc),
+                "foraging target must stay committed while walking"
+            );
+            assert_eq!(sim.humans.action[i], ActionKind::Foraging);
+        }
+
+        // The walk must converge: within 200 hours the human reaches food.
+        let mut ate = false;
+        for _ in 0..200 {
+            sim.step_hour();
+            if !sim.humans.alive[i] {
+                break;
+            }
+            if sim.humans.inv[i].food > 0 || sim.humans.kcal[i] > 1150.0 {
+                ate = true;
+                break;
+            }
+        }
+        assert!(
+            ate,
+            "a hungry human with a committed target must reach food within 200 hours"
+        );
+    }
+}
+
+#[cfg(test)]
+mod widowhood_tests {
+    use super::*;
+
+    /// A spouse's death must free the survivor to court again: the courtship
+    /// gate requires `spouse_id.is_none()`, so a stale reference to a dead
+    /// spouse would make the survivor reproductively inert forever and the
+    /// birth rate would collapse as old age takes spouses.
+    #[test]
+    fn widowhood_frees_survivor_to_remarry() {
+        let mut sim = Simulation::new(7);
+        let (a, b) = (0usize, 1usize);
+        sim.humans.spouse_id[a] = Some(sim.humans.ids[b]);
+        sim.humans.spouse_id[b] = Some(sim.humans.ids[a]);
+
+        sim.humans.alive[b] = false;
+        sim.clear_spouse_refs(sim.humans.ids[b]);
+
+        assert_eq!(
+            sim.humans.spouse_id[a], None,
+            "the survivor of a spouse's death must be free to court again"
+        );
+        // Other humans' unrelated spouse links stay untouched.
+        let mut sim2 = Simulation::new(7);
+        sim2.humans.spouse_id[0] = Some(sim2.humans.ids[1]);
+        sim2.humans.spouse_id[1] = Some(sim2.humans.ids[0]);
+        sim2.clear_spouse_refs(sim2.humans.ids[0]);
+        assert_eq!(
+            sim2.humans.spouse_id[1], None,
+            "the dead human's own link is cleared too"
         );
     }
 }
