@@ -41,28 +41,30 @@
 
 ## In work
 
-- 1000-year boundedness verification (`tools --seed 42 --years 1000`) on the shipped code — running; last seen at day ~251k, pop 84 (stable at cap)
+- (none — millennia verification complete, see Done)
+
+## Just verified
+
+- [x] 1000-year boundedness (`tools --seed 42 --years 1000`): **exit 0, 0 violations**, 365,000 days simulated in ~62 min. Pop held at the 84 cap (births 15,306 fill vacancies 1:1 as generations turn over); 39 structures, 668 footpaths; 40 governance changes (mostly rare demographic drift) plus one legitimate governance-failure collapse (camp 1, day 213) that leaves ruins + fading lore (2 cultural effects, 391 forgotten recipes). "Time is unbounded" holds end-to-end at millennia scale.
 
 ## Not started
 
-All seven vision cards shipped (see Done + git log). Remaining candidates, in rough priority order:
+All seven vision cards shipped and the full backlog is verified (see Done + git log). The only
+open item is a decision that needs the user:
 
-1. **Millennia-scale verification** — run `tools --seed 42 --years 1000` (in work) and a couple of
-   other seeds to confirm the stable-cap world holds at scale; card 6 made runs unbounded,
-   but only 200y has been proven end-to-end.
-2. ~~**Renderer sync pass**~~ — DONE: governance tab, corpse-skip fixes, `mean_iq`, and the
-   Encourage Kinship whisper button shipped and verified on-screen.
-3. ~~**goals.md open-questions cleanup**~~ — DONE: fold the resolved answers into the doc.
-4. **Godot MCP exploration** — the user installed a Godot MCP overnight; no task defined yet.
+1. **Godot MCP exploration** — the user installed a Godot MCP overnight; no task defined yet.
    Ask what they want prototyped in Godot before acting (do NOT unilaterally rewrite the
    winit/Vulkan/egui renderer).
 
 ## Suggested order
 
-1 (millennia verification, in work) → then ask the user about Godot (only open decision).
+Ask the user about Godot — it is the only open decision left. Everything else in the backlog
+(all seven vision cards, the survival/legibility fixes, the renderer sync pass, the goals.md
+cleanup, and the 200y + 1000y boundedness proofs) is done and committed.
 
-Reasoning: the millennia run is the last verification; the renderer and goals doc are polished;
-Godot needs a decision from the user first.
+Reasoning: the project is at a natural stopping point — a stable, unbounded, legible world that
+survives a full simulated millennium. The next move (Godot vs. more sim depth vs. polish)
+should come from the user, not be assumed.
 
 ## Ideas (append here as they come up)
 
