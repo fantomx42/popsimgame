@@ -52,6 +52,7 @@ enum InspectorTab {
     MindEra,
     Craft,
     Build,
+    Governance,
     Inspect,
 }
 
@@ -433,6 +434,7 @@ impl VulkanApp {
                         (InspectorTab::MindEra, "Mind/Era"),
                         (InspectorTab::Craft, "Craft"),
                         (InspectorTab::Build, "Build"),
+                        (InspectorTab::Governance, "Governance"),
                         (InspectorTab::Inspect, "Inspect"),
                     ] {
                         if ui.selectable_label(self.active_tab == tab, label).clicked() {
@@ -473,7 +475,7 @@ impl VulkanApp {
                         ui.horizontal(|ui| {
                             ui.label(format!(
                                 "Clan Folk: {} | Births/Marriages: {}/{} | Mean Piety: {}% | Peace: {}%",
-                                self.sim.humans.len(),
+                                self.sim.humans.living(),
                                 self.sim.humans.births,
                                 self.sim.culture.marriages,
                                 self.sim.culture.mean_piety,
@@ -488,7 +490,14 @@ impl VulkanApp {
                         });
                         ui.horizontal_wrapped(|ui| {
                             for f in FaithTradition::ALL {
-                                let cnt = self.sim.humans.faith.iter().filter(|&&x| x == f).count();
+                                let cnt = self
+                                    .sim
+                                    .humans
+                                    .faith
+                                    .iter()
+                                    .zip(self.sim.humans.alive.iter())
+                                    .filter(|(&x, &a)| a && x == f)
+                                    .count();
                                 ui.label(format!("• {}: {}", f.label(), cnt));
                             }
                         });
@@ -522,13 +531,54 @@ impl VulkanApp {
                         });
                     }
                     InspectorTab::Craft => {
-                        let tools = self.sim.humans.gear.iter().filter(|g| g.tool).count();
-                        let cloaks = self.sim.humans.gear.iter().filter(|g| g.cloak).count();
-                        let pottery = self.sim.humans.gear.iter().filter(|g| g.pottery).count();
-                        let metal = self.sim.humans.gear.iter().filter(|g| g.metal).count();
-                        let warmth_sum: f32 = self.sim.humans.warmth.iter().sum();
-                        let avg_warmth = if !self.sim.humans.is_empty() { warmth_sum / self.sim.humans.len() as f32 } else { 0.0 };
-                        let low_warmth = self.sim.humans.warmth.iter().filter(|&&w| w < 40.0).count();
+                        // Living only: corpses keep their gear and last warmth,
+                        // so unfiltered counts drift as generations turn over.
+                        let tools = self
+                            .sim
+                            .humans
+                            .gear
+                            .iter()
+                            .zip(self.sim.humans.alive.iter())
+                            .filter(|(g, &a)| a && g.tool)
+                            .count();
+                        let cloaks = self
+                            .sim
+                            .humans
+                            .gear
+                            .iter()
+                            .zip(self.sim.humans.alive.iter())
+                            .filter(|(g, &a)| a && g.cloak)
+                            .count();
+                        let pottery = self
+                            .sim
+                            .humans
+                            .gear
+                            .iter()
+                            .zip(self.sim.humans.alive.iter())
+                            .filter(|(g, &a)| a && g.pottery)
+                            .count();
+                        let metal = self
+                            .sim
+                            .humans
+                            .gear
+                            .iter()
+                            .zip(self.sim.humans.alive.iter())
+                            .filter(|(g, &a)| a && g.metal)
+                            .count();
+                        let mut warmth_sum = 0.0_f32;
+                        let mut warmth_n = 0_usize;
+                        let mut low_warmth = 0_usize;
+                        for (ix, &w) in self.sim.humans.warmth.iter().enumerate() {
+                            if self.sim.humans.alive[ix] {
+                                warmth_sum += w;
+                                warmth_n += 1;
+                                if w < 40.0 {
+                                    low_warmth += 1;
+                                }
+                            }
+                        }
+                        let avg_warmth =
+                            if warmth_n > 0 { warmth_sum / warmth_n as f32 } else { 0.0 };
                         ui.label(format!(
                             "Crafted Tools: {tools} | Woven Cloaks: {cloaks} | Fired Pottery: {pottery} | Smelted Metal: {metal} | Avg Warmth {avg_warmth:.0}% | Low Warmth (<40): {low_warmth}"
                         ));
@@ -557,8 +607,71 @@ impl VulkanApp {
                             }
                         });
                     }
+                    InspectorTab::Governance => {
+                        // Governance is the failure branch everything else hangs
+                        // from. Mirrors the headless report's governance section
+                        // so the observer sees the same truth the tools binary prints.
+                        ui.label(format!(
+                            "Governance ({} camps) — collapse is the failure branch of governance",
+                            self.sim.camp_governance.len()
+                        ));
+                        for camp_id in 0..self.sim.camp_governance.len() {
+                            let gov = &self.sim.camp_governance[camp_id];
+                            let collapsed = self.sim.camp_collapse[camp_id].is_some();
+                            let holder = gov
+                                .holder
+                                .and_then(|h| self.sim.humans.index_of(h))
+                                .map(|ix| self.sim.humans.names[ix].clone())
+                                .unwrap_or_else(|| "none".to_string());
+                            let stress = &self.sim.camp_stress[camp_id];
+                            let mut parts: Vec<String> = Vec::new();
+                            if stress.raiding {
+                                parts.push("raided".to_string());
+                            }
+                            if stress.sick > 0 {
+                                parts.push(format!("{} sick", stress.sick));
+                            }
+                            if stress.crowded {
+                                parts.push("crowded".to_string());
+                            }
+                            let stress_str = if parts.is_empty() {
+                                "calm".to_string()
+                            } else {
+                                parts.join(", ")
+                            };
+                            let col = if collapsed {
+                                Color32::GRAY
+                            } else if gov.legitimacy < sim_core::LEGITIMACY_CRISIS_THRESHOLD {
+                                Color32::LIGHT_RED
+                            } else if gov.legitimacy < 55.0 {
+                                // 55.0 is the private LEGITIMACY_BASELINE in collapse.rs.
+                                Color32::from_rgb(250, 204, 21)
+                            } else {
+                                Color32::LIGHT_GREEN
+                            };
+                            ui.colored_label(
+                                col,
+                                format!(
+                                    "camp {}: {} | legitimacy {:.1} | holder {} | crisis {}h | reformed: {} | collapsed: {} | stress: {}",
+                                    camp_id,
+                                    gov.form.label(),
+                                    gov.legitimacy,
+                                    holder,
+                                    gov.crisis_hours,
+                                    gov.reformed,
+                                    collapsed,
+                                    stress_str
+                                ),
+                            );
+                        }
+                    }
                     InspectorTab::Inspect => {
-                        if let Some(idx) = self.sim.humans.index_of(self.selected_human_id) {
+                        if let Some(idx) = self
+                            .sim
+                            .humans
+                            .index_of(self.selected_human_id)
+                            .filter(|&ix| self.sim.humans.alive[ix])
+                        {
                             let r = self.sim.humans.r[idx];
                             let c = self.sim.humans.c[idx];
                             let cell_idx = sim_core::WorldGrid::idx(r, c);
@@ -591,9 +704,15 @@ impl VulkanApp {
                                 self.sim.humans.hydration[idx],
                                 self.sim.humans.warmth[idx]
                             ));
+                        } else if self.sim.humans.index_of(self.selected_human_id).is_some() {
+                            ui.label("The selected human has passed away.");
                         }
                         ui.horizontal_wrapped(|ui| {
-                            for i in 0..self.sim.humans.len().min(16) {
+                            let living: Vec<usize> = (0..self.sim.humans.len())
+                                .filter(|&ix| self.sim.humans.alive[ix])
+                                .take(16)
+                                .collect();
+                            for i in living {
                                 let id = self.sim.humans.ids[i];
                                 let label = format!(
                                     "{} ({})",
@@ -641,6 +760,9 @@ impl VulkanApp {
                         self.selected_cell = (tap_r, tap_c);
                         let mut best_dist = 8.0_f32;
                         for i in 0..self.sim.humans.len() {
+                            if !self.sim.humans.alive[i] {
+                                continue;
+                            }
                             let d = ((self.sim.humans.r[i] - tap_r) as f32)
                                 .hypot((self.sim.humans.c[i] - tap_c) as f32);
                             if d < best_dist {
@@ -791,13 +913,21 @@ impl VulkanApp {
             // 6. Clan Bond Tethers (only on Clan Bonds layer)
             if self.active_layer == MapLayer::ClanBonds {
                 for i in 0..self.sim.humans.len() {
+                    if !self.sim.humans.alive[i] {
+                        continue;
+                    }
                     let id_i = self.sim.humans.ids[i];
                     let p_i = to_screen(self.sim.humans.c[i] as f32, self.sim.humans.r[i] as f32);
                     for (&peer_id, bond) in &self.sim.humans.bonds[i] {
                         if peer_id <= id_i {
                             continue;
                         }
-                        if let Some(j) = self.sim.humans.index_of(peer_id) {
+                        if let Some(j) = self
+                            .sim
+                            .humans
+                            .index_of(peer_id)
+                            .filter(|&ix| self.sim.humans.alive[ix])
+                        {
                             let col = if bond.kin || self.sim.humans.spouse_id[i] == Some(peer_id) {
                                 Some(Color32::from_rgba_unmultiplied(251, 191, 36, 190))
                             } else if bond.rival {
@@ -819,8 +949,12 @@ impl VulkanApp {
                 }
             }
 
-            // 7. Humanoid Figures
+            // 7. Humanoid Figures — the living only. Corpses occupy a SoA slot
+            // for index stability but must not be drawn as villagers.
             for i in 0..self.sim.humans.len() {
+                if !self.sim.humans.alive[i] {
+                    continue;
+                }
                 let id = self.sim.humans.ids[i];
                 let pos = to_screen(self.sim.humans.c[i] as f32, self.sim.humans.r[i] as f32);
                 let radius = (0.75 * base_scale).max(3.0);
@@ -858,7 +992,12 @@ impl VulkanApp {
                     });
                     ui.horizontal(|ui| {
                         ui.label(format!("whispers left: {}", self.sim.whisper_budget));
-                        if let Some(idx) = self.sim.humans.index_of(self.selected_human_id) {
+                        if let Some(idx) = self
+                            .sim
+                            .humans
+                            .index_of(self.selected_human_id)
+                            .filter(|&ix| self.sim.humans.alive[ix])
+                        {
                             let id = self.sim.humans.ids[idx];
                             if ui.button("Whisper: quiet honor").clicked() {
                                 self.sim
@@ -870,6 +1009,34 @@ impl VulkanApp {
                                     id,
                                     id,
                                 );
+                            }
+                            // Encouraged kinship nudges one *existing* bond:
+                            // prefer the spouse, else the strongest-trust bond.
+                            let partner = self.sim.humans.spouse_id[idx].or_else(|| {
+                                let mut best: Option<(f32, u32)> = None;
+                                for (&peer_id, bond) in self.sim.humans.bonds[idx].iter() {
+                                    let peer_alive = self
+                                        .sim
+                                        .humans
+                                        .index_of(peer_id)
+                                        .map(|ix| self.sim.humans.alive[ix])
+                                        .unwrap_or(false);
+                                    if peer_alive
+                                        && best.map_or(true, |(t, _)| bond.trust > t)
+                                    {
+                                        best = Some((bond.trust, peer_id));
+                                    }
+                                }
+                                best.map(|(_, pid)| pid)
+                            });
+                            if let Some(peer_id) = partner {
+                                if ui.button("Whisper: encourage kinship").clicked() {
+                                    self.sim.apply_whisper(
+                                        sim_core::WhisperKind::EncourageKinship,
+                                        id,
+                                        peer_id,
+                                    );
+                                }
                             }
                         }
                     });

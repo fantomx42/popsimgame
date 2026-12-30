@@ -42,7 +42,12 @@ Playtest questions — what "working" means:
 3. Does a whisper feel like a nudge, not a cheat?
 4. After a collapse, is there anything left worth watching (ruins, lore, taboo)?
 
-## Open questions
+## Resolved design decisions
+
+> The four founding questions below are no longer open — each is answered in place by a
+> shipped card, with the code path that enforces the answer. They are kept as a record of
+> how the design reached its current shape, not as to-do items.
+
 - ~~What collapse mechanisms do we model first?~~ — resolved (card 1): stressors
   (raids, fever, crowding) are *failure branches of governance*, never the default
   engine — a well-governed camp buffers them and survives. Which mechanism bites

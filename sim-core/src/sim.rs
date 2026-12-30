@@ -368,12 +368,22 @@ impl HumanPopulation {
         })
     }
 
+    /// Mean IQ of the *living* clan. The SoA keeps corpses for index
+    /// stability, so an unfiltered average would drift toward the dead as
+    /// generations turn over — the same trap the capacity gates avoid.
     pub fn mean_iq(&self) -> i16 {
-        if self.iq.is_empty() {
+        let mut sum = 0_i32;
+        let mut n = 0_i32;
+        for (ix, p) in self.iq.iter().enumerate() {
+            if self.alive[ix] {
+                sum += p.g as i32;
+                n += 1;
+            }
+        }
+        if n == 0 {
             return 100;
         }
-        let sum: i32 = self.iq.iter().map(|p| p.g as i32).sum();
-        (sum / self.iq.len() as i32) as i16
+        (sum / n) as i16
     }
 }
 
@@ -1630,6 +1640,37 @@ mod tests {
                 .any(|d| d.id == sim.humans.ids[idx] && d.cause == DeathCause::Starvation),
             "death entry should record Starvation"
         );
+    }
+
+    /// Regression pin: mean IQ averages only the living. The SoA keeps
+    /// corpses for index stability, so an unfiltered average would drift
+    /// toward the dead as generations turn over.
+    #[test]
+    fn mean_iq_ignores_the_dead() {
+        let mut sim = Simulation::new(13);
+        // Give every human IQ 100 and kill half of them with a very high IQ.
+        for i in 0..sim.humans.len() {
+            sim.humans.iq[i].g = 100;
+        }
+        let all_living = sim.humans.mean_iq();
+        assert_eq!(all_living, 100);
+
+        let mut killed = 0;
+        for i in 0..sim.humans.len() {
+            if killed == sim.humans.len() / 2 {
+                break;
+            }
+            sim.humans.alive[i] = false;
+            sim.humans.iq[i].g = 400; // a corpse with an inflated IQ
+            killed += 1;
+        }
+        // Living half still reads 100; the dead half is invisible.
+        assert_eq!(sim.humans.mean_iq(), 100);
+        // Kill everyone: fall back to the neutral default, not the corpse sum.
+        for i in 0..sim.humans.len() {
+            sim.humans.alive[i] = false;
+        }
+        assert_eq!(sim.humans.mean_iq(), 100);
     }
 
     /// Place human idx on a stone road cell, set its target 2 cells away in a

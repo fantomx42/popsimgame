@@ -36,34 +36,33 @@
 - [x] Governance hysteresis (Schmitt trigger): the calm path re-derived the form from a hard-threshold cascade every hour, so a camp whose demographics hovered on a threshold flip-flopped (438 form changes in 200y, 75% after year 50). Now a camp keeps its form unless another pressure's driver clears the threshold by a band (±5 piety/rep, ±3 age, ±2 pop); crisis-driven transitions stay lever-based
 - [x] Unique birth names: 24 first names + fixed "III" suffix collided (two living humans were both "Alden III" and both held camp office). Children now get a roman-numeral serial per first name ("Alden III", "Alden IV", …)
 - [x] 25 sim-core tests (regression pin: hysteresis stops threshold flip-flopping)
+- [x] Renderer sync pass (`render/src/main.rs`): added a **Governance** inspector tab that mirrors the headless report (form, legitimacy, holder by name, crisis hours, reformed, collapsed, stress) so the observer can see the centerpiece the sim computes; fixed corpse leaks — humans, faith counts, tap-selection and bond tethers now skip the dead (the SoA keeps corpses for index stability), and `mean_iq` averages only the living; added the missing **Encourage Kinship** whisper button and a "has passed away" notice on Inspect. Verified on-screen against seed-42 live world
+- [x] 26 sim-core tests (regression pin: mean IQ ignores the dead)
 
 ## In work
 
-- 1000-year boundedness verification (`tools --seed 42 --years 1000`) on the shipped code — the old-binary run reached year ~500 at pop 83 before being stopped; the shipped-code run is the final proof that "time is unbounded" holds
+- 1000-year boundedness verification (`tools --seed 42 --years 1000`) on the shipped code — running; last seen at day ~251k, pop 84 (stable at cap)
 
 ## Not started
 
 All seven vision cards shipped (see Done + git log). Remaining candidates, in rough priority order:
 
-1. **Millennia-scale verification** — run `tools --seed 42 --hours <1000y>` (and a couple of
-   other seeds) to confirm the stable-cap world holds at scale; card 6 made runs unbounded,
+1. **Millennia-scale verification** — run `tools --seed 42 --years 1000` (in work) and a couple of
+   other seeds to confirm the stable-cap world holds at scale; card 6 made runs unbounded,
    but only 200y has been proven end-to-end.
-2. **Renderer sync pass** — confirm `render` shows governance forms/legitimacy, era, ruins and
-   whispers consistently with the sim (cards 2 + 5 touched it; later sim changes not yet
-   re-verified against the HUD/inspector).
-3. **goals.md open-questions cleanup** — collapse mechanisms, run length and ruin/knowledge
-   mechanics are all resolved by shipped cards; fold the answers back into the doc.
+2. ~~**Renderer sync pass**~~ — DONE: governance tab, corpse-skip fixes, `mean_iq`, and the
+   Encourage Kinship whisper button shipped and verified on-screen.
+3. ~~**goals.md open-questions cleanup**~~ — DONE: fold the resolved answers into the doc.
 4. **Godot MCP exploration** — the user installed a Godot MCP overnight; no task defined yet.
    Ask what they want prototyped in Godot before acting (do NOT unilaterally rewrite the
    winit/Vulkan/egui renderer).
 
 ## Suggested order
 
-1 (millennia verification) → 2 (renderer sync) → 3 (goals.md cleanup) → 4 (ask about Godot)
+1 (millennia verification, in work) → then ask the user about Godot (only open decision).
 
-Reasoning: verification proves the survival work at scale before anything else; the renderer is
-the observer's window and must match the sim; the goals doc is a small polish; Godot needs a
-decision from the user first.
+Reasoning: the millennia run is the last verification; the renderer and goals doc are polished;
+Godot needs a decision from the user first.
 
 ## Ideas (append here as they come up)
 
