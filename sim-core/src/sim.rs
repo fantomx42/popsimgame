@@ -1205,14 +1205,33 @@ impl Simulation {
             let c_a = self.humans.c[a];
             let id_a = self.humans.ids[a];
 
+            // Spouse priority: a human whose spouse is within social range
+            // spends the hour with them. The plain first-neighbour rule below
+            // picks the *lowest-index* human in range, and spouses (born later,
+            // so higher-index) were almost never that peer — the childbirth
+            // check never fired for co-located couples and the population
+            // slowly aged out (births < deaths from ~year 22 on seed 42).
             let mut peer_idx = None;
-            for b in 0..initial_len {
-                if a != b
-                    && (self.humans.r[b] - r_a).abs() <= 3
-                    && (self.humans.c[b] - c_a).abs() <= 3
-                {
-                    peer_idx = Some(b);
-                    break;
+            if let Some(sid) = self.humans.spouse_id[a] {
+                if let Some(j) = self.humans.index_of(sid) {
+                    if j != a
+                        && self.humans.alive[j]
+                        && (self.humans.r[j] - r_a).abs() <= 3
+                        && (self.humans.c[j] - c_a).abs() <= 3
+                    {
+                        peer_idx = Some(j);
+                    }
+                }
+            }
+            if peer_idx.is_none() {
+                for b in 0..initial_len {
+                    if a != b
+                        && (self.humans.r[b] - r_a).abs() <= 3
+                        && (self.humans.c[b] - c_a).abs() <= 3
+                    {
+                        peer_idx = Some(b);
+                        break;
+                    }
                 }
             }
             let Some(b) = peer_idx else { continue };
@@ -1363,8 +1382,12 @@ impl Simulation {
                 continue;
             }
 
-            // Childbirth check for married couples
+            // Childbirth check for married couples. `a < b` de-duplicates:
+            // with spouse-priority both spouses pair with each other every
+            // co-located hour, so both would push the same conception — only
+            // the lower-index side records it, once per hour.
             if self.humans.spouse_id[a] == Some(id_b)
+                && a < b
                 && (18..=46).contains(&self.humans.age_years[a])
                 && self.humans.kcal[a] > 1100.0
                 && self.humans.kcal[b] > 1100.0
@@ -1836,6 +1859,60 @@ mod widowhood_tests {
         assert_eq!(
             sim2.humans.spouse_id[1], None,
             "the dead human's own link is cleared too"
+        );
+    }
+}
+
+#[cfg(test)]
+mod spouse_priority_tests {
+    use super::*;
+
+    fn set_pos(sim: &mut Simulation, i: usize, r: i32, c: i32) {
+        sim.humans.r[i] = r;
+        sim.humans.c[i] = c;
+        sim.humans.target_r[i] = r;
+        sim.humans.target_c[i] = c;
+    }
+
+    /// Regression pin: a couple whose spouses are *not* each other's
+    /// lowest-index neighbour still gets the childbirth check. The old
+    /// first-neighbour rule paired both spouses with lower-indexed
+    /// interlopers, so reproduction silently stopped and seed 42 aged out
+    /// to extinction by ~year 68.
+    #[test]
+    fn spouse_priority_lets_couple_reproduce() {
+        let mut sim = Simulation::new(42);
+        // Sterilise everyone but the test couple so only their child counts.
+        for i in 0..sim.humans.len() {
+            if i != 5 && i != 6 {
+                sim.humans.age_years[i] = 60;
+            }
+        }
+        // Couple: indices 5 & 6, two cells apart. Interlopers: indices 0 & 1,
+        // each within 3 cells of one spouse but not the other — under the old
+        // rule each spouse paired with an interloper instead of their spouse,
+        // and no childbirth check ever fired.
+        set_pos(&mut sim, 5, 10, 10);
+        set_pos(&mut sim, 6, 10, 12);
+        set_pos(&mut sim, 0, 10, 8);
+        set_pos(&mut sim, 1, 10, 14);
+        let id_a = sim.humans.ids[5];
+        let id_b = sim.humans.ids[6];
+        sim.humans.spouse_id[5] = Some(id_b);
+        sim.humans.spouse_id[6] = Some(id_a);
+        sim.humans.age_years[5] = 25;
+        sim.humans.age_years[6] = 25;
+
+        let before = sim.humans.births;
+        for _ in 0..500 {
+            sim.stage_social_and_kinship();
+            if sim.humans.births > before {
+                break;
+            }
+        }
+        assert!(
+            sim.humans.births > before,
+            "spouse-priority pairing must let the couple reproduce"
         );
     }
 }

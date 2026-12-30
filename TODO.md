@@ -26,10 +26,15 @@
 - [x] `render` desktop frontend (winit + Vulkan + egui) — live map, layers, tabbed inspector
 - [x] Starvation-death mechanic — health drain below 800 kcal, death log, camp-collapse world history + ruins in `tools` report
 - [x] 20 workspace tests; release build with LTO
+- [x] Survival bundle (`18c56cf`): habitable camp placement, sidestep movement with position-derived rotation, shelter warmth, health recovery; CLI divergence test relaxed to the calm world
+- [x] Foraging survival loop (`8646535`): committed foraging/water targets that survive social-stage action overwrites (hunger outranks Quarrelling/WeddedMate), plus widowhood remarriage (`clear_spouse_refs` at both death sites) so births don't collapse when old age takes a spouse. Seed-42 demography probe: extinct by year 32 → survives 60 years at 30–84 living, mean kcal ~1500, warmth 100
+- [x] 21 sim-core tests (regression pins: committed foraging target + widowhood frees survivor)
+- [x] Spouse-priority pairing (`sim.rs` stage_social_and_kinship): the first-neighbour rule paired each human with the *lowest-index* human in range, so spouses (higher-index, born later) were almost never each other's peer and the childbirth check never fired for co-located couples — seed 42 aged out to extinction by ~year 68. Now a human whose spouse is within social range spends the hour with them (dedup via `a < b` so both sides don't double-record a conception). Birth pipeline census (`examples/birth_pipeline.rs`): population now stable at the 84 cap for 70 straight years, births fill every vacancy 1:1 (generational turnover working as designed)
+- [x] 22 sim-core tests (regression pin: spouse-priority lets a couple whose spouses are not each other's first neighbour reproduce)
 
 ## In work
 
-- (none — all committed work lives in Done)
+- 200-year boundedness verification (`tools --seed 42 --years 200`) — running after the spouse-priority fix
 
 ## Not started (priority order — see "Suggested order" below)
 
