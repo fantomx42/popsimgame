@@ -49,6 +49,35 @@ const FIRST_NAMES: [&str; 24] = [
     "Alden", "Nora",
 ];
 
+/// Roman numerals for birth-name serials — era-appropriate and unique per
+/// first name (serial 3 → "III", 4 → "IV", …). Returns "" for 0, which
+/// never happens: birth serials start at 3.
+fn roman_numeral(mut n: u32) -> String {
+    const TABLE: &[(u32, &str)] = &[
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ];
+    let mut out = String::new();
+    for (value, symbol) in TABLE {
+        while n >= *value {
+            out.push_str(symbol);
+            n -= value;
+        }
+    }
+    out
+}
+
 #[derive(Clone, Debug)]
 pub struct FoundingCamp {
     pub id: usize,
@@ -204,6 +233,11 @@ pub struct HumanPopulation {
     pub bonds: Vec<HashMap<u32, SocialBond>>,
     pub lore: Vec<Vec<String>>,
     pub births: u32,
+    /// How many children have carried each first name. Birth names take a
+    /// roman-numeral serial so no two humans ever share a name: with 24
+    /// first names and unbounded births, a fixed "X III" suffix collided
+    /// (two living humans were both "Alden III" and both held camp office).
+    pub name_serials: [u32; FIRST_NAMES.len()],
     next_id: u32,
 }
 
@@ -1426,7 +1460,10 @@ impl Simulation {
         // Spawn children after peer iteration so indices remain stable during loop
         for (pa, pb) in pending_births {
             let next_num = self.humans.len() + 1;
-            let name = format!("{} III", FIRST_NAMES[next_num % FIRST_NAMES.len()]);
+            let base_idx = next_num % FIRST_NAMES.len();
+            let serial = self.humans.name_serials[base_idx];
+            self.humans.name_serials[base_idx] += 1;
+            let name = format!("{} {}", FIRST_NAMES[base_idx], roman_numeral(serial + 3));
             let r = self.humans.r[pa];
             let c = self.humans.c[pa];
             let camp_id = self.humans.camp_id[pa];
@@ -1980,10 +2017,7 @@ mod corpse_tests {
             "a corpse must not walk toward its last target"
         );
         assert_eq!(sim.humans.kcal[i], kcal0, "a corpse must not metabolise");
-        assert_eq!(
-            sim.humans.hydration[i], hyd0,
-            "a corpse must not dehydrate"
-        );
+        assert_eq!(sim.humans.hydration[i], hyd0, "a corpse must not dehydrate");
     }
 
     #[test]
@@ -2007,6 +2041,9 @@ mod corpse_tests {
         );
         let elder = sim.culture.elder_id.expect("an elder is always chosen");
         let k = sim.humans.index_of(elder).expect("elder id resolves");
-        assert!(sim.humans.alive[k], "a corpse must not hold the elder office");
+        assert!(
+            sim.humans.alive[k],
+            "a corpse must not hold the elder office"
+        );
     }
 }

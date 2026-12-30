@@ -351,6 +351,68 @@ pub fn derive_initial_form(
     pressure.form()
 }
 
+/// Schmitt-trigger hysteresis for governance forms (P0.3 follow-up).
+///
+/// `derive_initial_form` is a hard-threshold cascade; re-evaluating it every
+/// hour makes a camp flip forms whenever its demographics hover on a
+/// threshold — seed 42 churned 438 form changes in 200 years, three quarters
+/// of them after year 50. A camp changing governance twice a year is not a
+/// story. With a band, a camp keeps its form unless another pressure's
+/// driving statistic moves a clear margin past the threshold: adopting a
+/// form requires exceeding the threshold by the band, while leaving the
+/// current form requires its own statistic to fall below the threshold minus
+/// the band. Once a form is adopted, its (lower) stay-threshold holds it
+/// until the drift is unambiguous.
+const FORM_HYSTERESIS: f32 = 5.0;
+const AGE_HYSTERESIS: f32 = 3.0;
+const POP_HYSTERESIS: usize = 2;
+
+fn derive_form_hysteretic(
+    current: GovernanceForm,
+    mean_piety: f32,
+    mean_age: f32,
+    mean_rep: f32,
+    population: usize,
+) -> GovernanceForm {
+    let ritual = GovernancePressure::Ritual.form();
+    let continuity = GovernancePressure::Continuity.form();
+    let strength = GovernancePressure::Strength.form();
+    let coordination = GovernancePressure::Coordination.form();
+
+    let piety_threshold = if current == ritual {
+        60.0 - FORM_HYSTERESIS
+    } else {
+        60.0 + FORM_HYSTERESIS
+    };
+    let age_threshold = if current == continuity {
+        25.0 - AGE_HYSTERESIS
+    } else {
+        25.0 + AGE_HYSTERESIS
+    };
+    let rep_threshold = if current == strength {
+        55.0 - FORM_HYSTERESIS
+    } else {
+        55.0 + FORM_HYSTERESIS
+    };
+    let pop_threshold = if current == coordination {
+        12usize.saturating_sub(POP_HYSTERESIS)
+    } else {
+        12 + POP_HYSTERESIS
+    };
+
+    if mean_piety >= piety_threshold {
+        GovernancePressure::Ritual.form()
+    } else if mean_age >= age_threshold {
+        GovernancePressure::Continuity.form()
+    } else if mean_rep >= rep_threshold {
+        GovernancePressure::Strength.form()
+    } else if population >= pop_threshold {
+        GovernancePressure::Coordination.form()
+    } else {
+        GovernancePressure::Autonomy.form()
+    }
+}
+
 /// The endogenous pressure a camp feels under crisis — what the population
 /// would need a new form of governance to solve (P0.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -550,7 +612,10 @@ impl Simulation {
                 }
                 .form()
             } else {
-                derive_initial_form(mean_piety, mean_age, mean_rep, count as usize)
+                // Calm drift uses the hysteretic rule so a camp whose
+                // demographics hover on a threshold keeps its form instead of
+                // flip-flopping every hour.
+                derive_form_hysteretic(gov.form, mean_piety, mean_age, mean_rep, count as usize)
             };
             if wanted_form != gov.form {
                 let from = gov.form;
@@ -888,6 +953,35 @@ mod tests {
         assert_eq!(
             derive_initial_form(70.0, 20.0, 30.0, 10),
             derive_initial_form(70.0, 20.0, 30.0, 10)
+        );
+    }
+
+    /// Hysteresis regression pin: a camp whose demographics hover on a
+    /// threshold keeps its form instead of flip-flopping every hour. The old
+    /// hard-threshold cascade churned 438 form changes in a 200y run, 75% of
+    /// them after year 50 — governance drift that no observer could follow.
+    #[test]
+    fn hysteresis_stops_threshold_flip_flopping() {
+        // A shamanic camp whose piety drifts down to 58 (inside the stay band,
+        // ≥ 55) keeps its form instead of flipping to ElderCouncil.
+        assert_eq!(
+            derive_form_hysteretic(GovernanceForm::ShamanTheocracy, 58.0, 30.0, 40.0, 20),
+            GovernanceForm::ShamanTheocracy,
+            "a camp keeps its form while its driver stays inside the band"
+        );
+        // An elder-council camp with piety 62 (below the adopt band of 65) is
+        // not dragged into shamanic rule by a borderline driver.
+        assert_eq!(
+            derive_form_hysteretic(GovernanceForm::ElderCouncil, 62.0, 30.0, 40.0, 20),
+            GovernanceForm::ElderCouncil,
+            "adopting a new form needs a clear margin past the threshold"
+        );
+        // The same demographics at 66 clear the adopt band: the form does
+        // change when the drift is unambiguous.
+        assert_eq!(
+            derive_form_hysteretic(GovernanceForm::ElderCouncil, 66.0, 30.0, 40.0, 20),
+            GovernanceForm::ShamanTheocracy,
+            "unambiguous drift still changes the form"
         );
     }
 

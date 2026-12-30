@@ -33,10 +33,13 @@
 - [x] 22 sim-core tests (regression pin: spouse-priority lets a couple whose spouses are not each other's first neighbour reproduce)
 - [x] The dead do not participate: alive guards on every human stage loop (movement, physiology, work/harvest/build, social/quarrel/courtship/marriage/birth, leadership voting, sacred rite, feast, fever decay). Corpses had been walking to their last target, metabolising, harvesting, quarrelling (218M quarrels in a 200y run) and could win the shaman office (age/rep scores favour the dead) — every one of those broke the legible-causality promise in goals.md. Culture averages now divide by the living count, not the corpse-inflated len
 - [x] 24 sim-core tests (regression pins: corpse doesn't move/metabolise/work + corpse can't win leadership)
+- [x] Governance hysteresis (Schmitt trigger): the calm path re-derived the form from a hard-threshold cascade every hour, so a camp whose demographics hovered on a threshold flip-flopped (438 form changes in 200y, 75% after year 50). Now a camp keeps its form unless another pressure's driver clears the threshold by a band (±5 piety/rep, ±3 age, ±2 pop); crisis-driven transitions stay lever-based
+- [x] Unique birth names: 24 first names + fixed "III" suffix collided (two living humans were both "Alden III" and both held camp office). Children now get a roman-numeral serial per first name ("Alden III", "Alden IV", …)
+- [x] 25 sim-core tests (regression pin: hysteresis stops threshold flip-flopping)
 
 ## In work
 
-- 200-year boundedness verification (`tools --seed 42 --years 200`) — re-running after the alive guards
+- 1000-year boundedness verification (`tools --seed 42 --years 1000`) on the shipped code — the old-binary run reached year ~500 at pop 83 before being stopped; the shipped-code run is the final proof that "time is unbounded" holds
 
 ## Not started
 
