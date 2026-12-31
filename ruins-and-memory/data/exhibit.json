@@ -1,0 +1,785 @@
+{
+ "meta": {
+  "source": "report-1000y-seed42.json",
+  "seed": 42,
+  "days": 365001,
+  "hours": 8760000,
+  "era": "Bronze Age",
+  "era_bp": "~4,200 BP",
+  "elapsed_secs": 3454.038,
+  "ticks_per_sec": 2536.2,
+  "note": "Compact extract of the full 525 MB report; timeline noise (quarrels/births) omitted."
+ },
+ "verdict": {
+  "bounded": true,
+  "violations": 0,
+  "final_population": 84
+ },
+ "summary": {
+  "population": 84,
+  "births": 15306,
+  "marriages": 11152,
+  "quarrels": 40578122,
+  "structures": 39,
+  "footpaths": 668,
+  "tracks": 2152,
+  "stone_roads": 0,
+  "mean_piety": 59,
+  "mean_diplomacy": 74
+ },
+ "camps": [
+  {
+   "camp_id": 0,
+   "form": "Shaman-Theocracy",
+   "legitimacy": 81.6,
+   "holder": "Ronan DCXXXVI",
+   "crisis_hours": 0,
+   "reformed": false,
+   "collapsed": false,
+   "raiding": false,
+   "sick": 0,
+   "crowded": false,
+   "changes": [
+    {
+     "day": 1,
+     "hour": 6,
+     "camp_id": 0,
+     "from": "Household Autonomy",
+     "to": "War Chief",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 7,
+     "hour": 0,
+     "camp_id": 0,
+     "from": "War Chief",
+     "to": "Camp Confederation",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 570,
+     "hour": 0,
+     "camp_id": 0,
+     "from": "Camp Confederation",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 13343,
+     "hour": 6,
+     "camp_id": 0,
+     "from": "Elder Council",
+     "to": "Camp Confederation",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 13860,
+     "hour": 0,
+     "camp_id": 0,
+     "from": "Camp Confederation",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 14850,
+     "hour": 0,
+     "camp_id": 0,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 220680,
+     "hour": 0,
+     "camp_id": 0,
+     "from": "Shaman-Theocracy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 224130,
+     "hour": 0,
+     "camp_id": 0,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    }
+   ]
+  },
+  {
+   "camp_id": 1,
+   "form": "Household Autonomy",
+   "legitimacy": 0.0,
+   "holder": "Thalia",
+   "crisis_hours": 360,
+   "reformed": true,
+   "collapsed": true,
+   "raiding": false,
+   "sick": 1,
+   "crowded": false,
+   "changes": [
+    {
+     "day": 1,
+     "hour": 6,
+     "camp_id": 1,
+     "from": "Household Autonomy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 2,
+     "hour": 16,
+     "camp_id": 1,
+     "from": "Elder Council",
+     "to": "War Chief",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 6,
+     "hour": 1,
+     "camp_id": 1,
+     "from": "War Chief",
+     "to": "Camp Confederation",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 65,
+     "hour": 20,
+     "camp_id": 1,
+     "from": "Camp Confederation",
+     "to": "Household Autonomy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 90,
+     "hour": 0,
+     "camp_id": 1,
+     "from": "Household Autonomy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 200,
+     "hour": 9,
+     "camp_id": 1,
+     "from": "Elder Council",
+     "to": "Household Autonomy",
+     "cause": "legitimacy crisis"
+    }
+   ]
+  },
+  {
+   "camp_id": 2,
+   "form": "Shaman-Theocracy",
+   "legitimacy": 66.6,
+   "holder": "Bram DCXXXIX",
+   "crisis_hours": 0,
+   "reformed": false,
+   "collapsed": false,
+   "raiding": false,
+   "sick": 0,
+   "crowded": false,
+   "changes": [
+    {
+     "day": 1,
+     "hour": 6,
+     "camp_id": 2,
+     "from": "Household Autonomy",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    }
+   ]
+  },
+  {
+   "camp_id": 3,
+   "form": "Shaman-Theocracy",
+   "legitimacy": 66.6,
+   "holder": "Yara DCXXXVII",
+   "crisis_hours": 0,
+   "reformed": false,
+   "collapsed": false,
+   "raiding": false,
+   "sick": 0,
+   "crowded": false,
+   "changes": [
+    {
+     "day": 1,
+     "hour": 6,
+     "camp_id": 3,
+     "from": "Household Autonomy",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 57030,
+     "hour": 0,
+     "camp_id": 3,
+     "from": "Shaman-Theocracy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 63846,
+     "hour": 11,
+     "camp_id": 3,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 108930,
+     "hour": 23,
+     "camp_id": 3,
+     "from": "Shaman-Theocracy",
+     "to": "Camp Confederation",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 109110,
+     "hour": 0,
+     "camp_id": 3,
+     "from": "Camp Confederation",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 116190,
+     "hour": 0,
+     "camp_id": 3,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 301230,
+     "hour": 1,
+     "camp_id": 3,
+     "from": "Shaman-Theocracy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 302881,
+     "hour": 1,
+     "camp_id": 3,
+     "from": "Elder Council",
+     "to": "Camp Confederation",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 303090,
+     "hour": 0,
+     "camp_id": 3,
+     "from": "Camp Confederation",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 307248,
+     "hour": 0,
+     "camp_id": 3,
+     "from": "Elder Council",
+     "to": "Camp Confederation",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 308010,
+     "hour": 0,
+     "camp_id": 3,
+     "from": "Camp Confederation",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 309120,
+     "hour": 0,
+     "camp_id": 3,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    }
+   ]
+  },
+  {
+   "camp_id": 4,
+   "form": "Shaman-Theocracy",
+   "legitimacy": 81.6,
+   "holder": "Tor DCXXXVII",
+   "crisis_hours": 0,
+   "reformed": false,
+   "collapsed": false,
+   "raiding": false,
+   "sick": 0,
+   "crowded": false,
+   "changes": [
+    {
+     "day": 1,
+     "hour": 6,
+     "camp_id": 4,
+     "from": "Household Autonomy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 2,
+     "hour": 2,
+     "camp_id": 4,
+     "from": "Elder Council",
+     "to": "War Chief",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 9,
+     "hour": 23,
+     "camp_id": 4,
+     "from": "War Chief",
+     "to": "Camp Confederation",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 540,
+     "hour": 0,
+     "camp_id": 4,
+     "from": "Camp Confederation",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 1851,
+     "hour": 2,
+     "camp_id": 4,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 60210,
+     "hour": 0,
+     "camp_id": 4,
+     "from": "Shaman-Theocracy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 61350,
+     "hour": 0,
+     "camp_id": 4,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 91950,
+     "hour": 0,
+     "camp_id": 4,
+     "from": "Shaman-Theocracy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 96780,
+     "hour": 0,
+     "camp_id": 4,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 139590,
+     "hour": 1,
+     "camp_id": 4,
+     "from": "Shaman-Theocracy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 142546,
+     "hour": 11,
+     "camp_id": 4,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 254790,
+     "hour": 0,
+     "camp_id": 4,
+     "from": "Shaman-Theocracy",
+     "to": "Elder Council",
+     "cause": "demographic drift"
+    },
+    {
+     "day": 257130,
+     "hour": 0,
+     "camp_id": 4,
+     "from": "Elder Council",
+     "to": "Shaman-Theocracy",
+     "cause": "demographic drift"
+    }
+   ]
+  }
+ ],
+ "timeline": [
+  {
+   "day": 1,
+   "hour": 6,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "Household Autonomy \u2192 War Chief",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 1,
+   "hour": 6,
+   "kind": "transition",
+   "camp_id": 1,
+   "text": "Household Autonomy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 1,
+   "hour": 6,
+   "kind": "transition",
+   "camp_id": 2,
+   "text": "Household Autonomy \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 1,
+   "hour": 6,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Household Autonomy \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 1,
+   "hour": 6,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Household Autonomy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 2,
+   "hour": 2,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Elder Council \u2192 War Chief",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 2,
+   "hour": 16,
+   "kind": "transition",
+   "camp_id": 1,
+   "text": "Elder Council \u2192 War Chief",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 6,
+   "hour": 1,
+   "kind": "transition",
+   "camp_id": 1,
+   "text": "War Chief \u2192 Camp Confederation",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 7,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "War Chief \u2192 Camp Confederation",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 9,
+   "hour": 23,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "War Chief \u2192 Camp Confederation",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 65,
+   "hour": 20,
+   "kind": "transition",
+   "camp_id": 1,
+   "text": "Camp Confederation \u2192 Household Autonomy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 90,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 1,
+   "text": "Household Autonomy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 200,
+   "hour": 9,
+   "kind": "transition",
+   "camp_id": 1,
+   "text": "Elder Council \u2192 Household Autonomy",
+   "cause": "legitimacy crisis"
+  },
+  {
+   "day": 213,
+   "hour": 8,
+   "kind": "collapse",
+   "camp_id": 1,
+   "text": "COLLAPSED",
+   "cause": "governance_failure"
+  },
+  {
+   "day": 540,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Camp Confederation \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 570,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "Camp Confederation \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 1851,
+   "hour": 2,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 13343,
+   "hour": 6,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "Elder Council \u2192 Camp Confederation",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 13860,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "Camp Confederation \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 14850,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 57030,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Shaman-Theocracy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 60210,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Shaman-Theocracy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 61350,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 63846,
+   "hour": 11,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 91950,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Shaman-Theocracy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 96780,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 108930,
+   "hour": 23,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Shaman-Theocracy \u2192 Camp Confederation",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 109110,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Camp Confederation \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 116190,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 139590,
+   "hour": 1,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Shaman-Theocracy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 142546,
+   "hour": 11,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 220680,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "Shaman-Theocracy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 224130,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 0,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 254790,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Shaman-Theocracy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 257130,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 4,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 301230,
+   "hour": 1,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Shaman-Theocracy \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 302881,
+   "hour": 1,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Elder Council \u2192 Camp Confederation",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 303090,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Camp Confederation \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 307248,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Elder Council \u2192 Camp Confederation",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 308010,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Camp Confederation \u2192 Elder Council",
+   "cause": "demographic drift"
+  },
+  {
+   "day": 309120,
+   "hour": 0,
+   "kind": "transition",
+   "camp_id": 3,
+   "text": "Elder Council \u2192 Shaman-Theocracy",
+   "cause": "demographic drift"
+  }
+ ],
+ "ruins": [],
+ "ruin_note": "No ruins remain at report time: the last collapse (day 213) left a ruin that fully decayed within ~2 years (RUIN_DECAY_HOURS = 2 x 365 x 24).",
+ "forgotten_lore": [
+  {
+   "kind": "taboo",
+   "camp_id": 1,
+   "day": 213,
+   "text": "Taboo of the Hollow Council \u2014 the fallen spoke and no answer came; every voice must be heard"
+  },
+  {
+   "kind": "tradition",
+   "camp_id": 1,
+   "day": 213,
+   "text": "Tradition of the Timber-Hearth Clan \u2014 the Lined Water Cistern craft endures in the children's hands"
+  }
+ ],
+ "remembered_lore": [],
+ "forgotten_recipes": [
+  {
+   "recipe": "Fired Clay Amphora",
+   "count": 195
+  },
+  {
+   "recipe": "Knapped Flint Blade",
+   "count": 1
+  },
+  {
+   "recipe": "Woven Reed Cloak",
+   "count": 195
+  }
+ ],
+ "forgotten_recipe_events": 391,
+ "whispers": []
+}
