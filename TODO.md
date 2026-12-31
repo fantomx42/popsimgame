@@ -49,22 +49,40 @@
 
 ## Not started
 
-All seven vision cards shipped and the full backlog is verified (see Done + git log). The only
-open item is a decision that needs the user:
+All seven vision cards shipped and the full backlog is verified (see Done + git log). The Godot
+decision that used to hang here is resolved — the user delegated the call (2026-12-30):
 
-1. **Godot MCP exploration** — the user installed a Godot MCP overnight; no task defined yet.
-   Ask what they want prototyped in Godot before acting (do NOT unilaterally rewrite the
-   winit/Vulkan/egui renderer).
+1. **Godot prototype: "Ruins & Memory" exhibit viewer** (decided; ready to build) — a read-only
+   observer exhibit for *finished runs*: a Godot scene that loads a real
+   `tools --json --out report.json` export and renders the camp-collapse timeline, ruin
+   integrity decay and fading lore as an interactive 2D scene, where clicking a camp explains
+   its collapse in one legible chain (stressor → legitimacy drain → governance failure),
+   answering goals.md playtest question #1.
+   - The bridge is the JSON report only: **no sim-core changes, no GDExtension binding, and no
+     rewrite of the winit/Vulkan/egui renderer** — that stays the live surface; this is a
+     post-hoc exhibit, not a replacement.
+   - Build it through the Godot MCP workflow end-to-end: proving the MCP loop works on a real
+     task is half the point of the prototype.
+   - Acceptance: (a) loads the real seed-42 1000-year report (no hand-made data), (b) one
+     camp's collapse is legible on screen in one sentence, (c) zero changes outside a new
+     Godot project directory.
+   - Prerequisite check: no Godot binary is visible from this sandbox — confirm the Godot 4
+     install + MCP server are reachable before starting.
+   - If the JSON lacks a field the exhibit needs (e.g. lore-fade series), file it as a
+     follow-up `tools` issue rather than binding to Rust from Godot.
 
 ## Suggested order
 
-Ask the user about Godot — it is the only open decision left. Everything else in the backlog
-(all seven vision cards, the survival/legibility fixes, the renderer sync pass, the goals.md
-cleanup, and the 200y + 1000y boundedness proofs) is done and committed.
+Build the Godot "Ruins & Memory" exhibit viewer (above). Then re-evaluate: if the JSON bridge
+feels too thin for an observer experience, the follow-up is richer `tools --json` exports
+(timeline/lore series) — still no renderer rewrite. Everything else in the backlog (all seven
+vision cards, the survival/legibility fixes, the renderer sync pass, the goals.md cleanup, and
+the 200y + 1000y boundedness proofs) is done and committed.
 
 Reasoning: the project is at a natural stopping point — a stable, unbounded, legible world that
-survives a full simulated millennium. The next move (Godot vs. more sim depth vs. polish)
-should come from the user, not be assumed.
+survives a full simulated millennium. Godot is the probe for the next surface: it exercises the
+new MCP workflow and the vision's grief-and-legacy card without betting on replacing the
+working renderer, and the JSON report is already a stable contract.
 
 ## Ideas (append here as they come up)
 
@@ -72,6 +90,6 @@ should come from the user, not be assumed.
 
 ## Verification
 
-- `cargo test --workspace` green (43 tests as of the spouse-priority fix).
+- `cargo test --workspace` green (47 tests: 26 sim-core, 9 report.rs, 12 cli.rs).
 - `tools` still exits 0 after any changes: `cargo run --release -p tools` → exit 0, ending with `Violations (0): (none)`.
 - Demography probes: `examples/demography_probe` (60y) and `examples/birth_pipeline` (70y census) show a stable, non-extinct world on seed 42.

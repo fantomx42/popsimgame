@@ -28,7 +28,7 @@ knowledge that fades. Time unbounded. Win = the story + the insight.
 - (none — full backlog verified; see TODO.md for the verification log)
 
 ## Not started
-- Godot prototype — the last open decision; see TODO.md
+- Godot prototype (decided 2026-12-30, user delegated the call): **"Ruins & Memory" exhibit viewer** — a read-only Godot scene that loads real `tools --json` run reports and renders the collapse timeline, ruin decay and fading lore as an interactive observer exhibit. JSON bridge only: no sim-core changes, no renderer rewrite; built through the Godot MCP workflow end-to-end. Full rationale + acceptance criteria in TODO.md.
 
 ## Ideas (append here as they come up)
 - (none yet)
