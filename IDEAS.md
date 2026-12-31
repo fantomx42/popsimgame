@@ -60,3 +60,8 @@ knowledge that fades. Time unbounded. Win = the story + the insight.
     no cooldown, no seer gate) is a free piety lever that bypasses both the
     hardship ladder and the seer-only whisper gate. Decide whether it should be
     budgeted like whispers or gated, or left as an intentional god shortcut.
+  - The god cannot *see* the flood coming in the UI: goals.md says the god sees
+    it, but render shows no flood timing/omen, so a prophecy can only land in a
+    flood's 3-day grace window by habitual daily prophesying. An omen display
+    ("the waters will rise in N days") would make the Noah choice a real
+    decision instead of a coin flip.
