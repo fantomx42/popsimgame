@@ -1655,14 +1655,9 @@ mod tests {
         let all_living = sim.humans.mean_iq();
         assert_eq!(all_living, 100);
 
-        let mut killed = 0;
-        for i in 0..sim.humans.len() {
-            if killed == sim.humans.len() / 2 {
-                break;
-            }
+        for i in (0..sim.humans.len()).take(sim.humans.len() / 2) {
             sim.humans.alive[i] = false;
             sim.humans.iq[i].g = 400; // a corpse with an inflated IQ
-            killed += 1;
         }
         // Living half still reads 100; the dead half is invisible.
         assert_eq!(sim.humans.mean_iq(), 100);

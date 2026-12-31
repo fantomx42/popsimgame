@@ -1021,9 +1021,7 @@ impl VulkanApp {
                                         .index_of(peer_id)
                                         .map(|ix| self.sim.humans.alive[ix])
                                         .unwrap_or(false);
-                                    if peer_alive
-                                        && best.map_or(true, |(t, _)| bond.trust > t)
-                                    {
+                                    if peer_alive && best.is_none_or(|(t, _)| bond.trust > t) {
                                         best = Some((bond.trust, peer_id));
                                     }
                                 }
