@@ -244,6 +244,18 @@ fn main() {
         forgotten_legacy: sim.culture.forgotten_legacy.clone(),
         forgotten_recipes: sim.discovery.forgotten_recipes.clone(),
         whispers: sim.whisper_log.clone(),
+        organized_faith: sim.organized_faith.clone(),
+        seers: (0..sim.camp_governance.len())
+            .filter_map(|id| {
+                sim.seer_of(id).and_then(|seer_id| {
+                    sim.humans
+                        .index_of(seer_id)
+                        .map(|ix| (id, sim.humans.names[ix].clone()))
+                })
+            })
+            .collect(),
+        kin_reunions: sim.kin_reunions.clone(),
+        floods: sim.floods.clone(),
         ruins: sim.grid.ruins.clone(),
     };
 

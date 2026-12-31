@@ -73,9 +73,20 @@ fn report_shows_governance_divergence() {
     // Form divergence under stress is a sim-core concern (the dual-run
     // acceptance test); by design a well-governed default world stays calm,
     // so the CLI test pins report structure and legitimacy divergence.
+    // Which form the founding camps settle into is an emergent snapshot of
+    // the seeded run — it shifts as the god-player features change piety
+    // dynamics — so assert that *some* governance form is shown, not one
+    // specific brittle snapshot.
+    const FORMS: [&str; 5] = [
+        "Elder Council",
+        "Shaman-Theocracy",
+        "War Chief",
+        "Camp Confederation",
+        "Household Autonomy",
+    ];
     assert!(
-        section.contains("Shaman-Theocracy"),
-        "founding camps must hold a governance form:\n{section}"
+        FORMS.iter().any(|f| section.contains(*f)),
+        "governance section must show at least one governance form:\n{section}"
     );
     let values: Vec<String> = section
         .lines()
@@ -144,7 +155,7 @@ fn report_includes_legacy_section() {
 }
 
 #[test]
-fn whisper_flag_appears_in_report() {
+fn whisper_is_refused_before_organized_faith() {
     let out = tools_bin()
         .arg("--whisper")
         .arg("honor:1")
@@ -152,9 +163,13 @@ fn whisper_flag_appears_in_report() {
         .unwrap();
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
+    // The god is unseen until believed (goals.md "Player role"): a whisper
+    // reaches a camp only through the seer of a camp with organized faith.
+    // Whispers are applied at hour 0, before any camp has reached organized
+    // religion, so the god is silent everywhere and the budget stays unspent.
     assert!(
-        stdout.contains("Whispers (1 spent):"),
-        "report must log the spent whisper"
+        stdout.contains("Whispers (0 spent):"),
+        "the god must be silent before organized faith:\n{stdout}"
     );
 }
 

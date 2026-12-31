@@ -1,7 +1,12 @@
 use crate::collapse::{
     CampGovernance, CampStress, CollapseCause, GovernanceChange, GovernanceForm, WorldHistoryEntry,
 };
+use crate::genealogy::KinReunion;
+use crate::god::{
+    CampProphecy, FloodEvent, FLOOD_FIRST_DAY, FLOOD_INTERVAL_DAYS, FLOOD_WARNING_HOURS,
+};
 use crate::grid::{FastRng, StructureKind, WorldGrid, COLS, ROWS};
+use crate::names;
 use crate::social::{
     CognitiveProfile, CultureAndPolitics, DiscoveryState, FaithTradition, MoralAxis, MoralProfile,
     RecipeKind, ResourceKind, SocialBond,
@@ -341,6 +346,15 @@ impl HumanPopulation {
         id
     }
 
+    /// Record a story in this human's lore, bounded to the 8 most recent.
+    pub fn remember_story(&mut self, idx: usize, story: &str) {
+        let l = &mut self.lore[idx];
+        l.push(story.to_string());
+        if l.len() > 8 {
+            l.remove(0);
+        }
+    }
+
     pub fn ensure_bond(&mut self, idx_a: usize, id_b: u32, is_kin: bool) -> &mut SocialBond {
         let same_camp = self
             .index_of(id_b)
@@ -425,6 +439,12 @@ pub enum WhisperKind {
     EncourageKinship,
     /// Quiet honor: a sliver of reputation for one human.
     QuietHonor,
+    /// Prophecy (the Noah pattern): forewarn the camp's own seer of the next
+    /// flood; the warned camp shelters and rations through it.
+    Prophecy {
+        /// The camp the warning prepares — must be the seer's own camp.
+        camp: usize,
+    },
 }
 
 impl WhisperKind {
@@ -433,6 +453,7 @@ impl WhisperKind {
             Self::SteadyCounsel => "steady counsel",
             Self::EncourageKinship => "encouraged kinship",
             Self::QuietHonor => "quiet honor",
+            Self::Prophecy { .. } => "prophecy",
         }
     }
 }
@@ -477,6 +498,26 @@ pub struct Simulation {
     /// Per-camp stressor state, recomputed hourly by `evaluate_stressors`
     /// (P0.4) and read by `evaluate_governance` for legitimacy drain.
     pub camp_stress: Vec<CampStress>,
+    /// Every recorded long-lost-kin reunion (card: genealogy).
+    pub kin_reunions: Vec<KinReunion>,
+    /// Camps that have reached organized religion: their seers are the god's
+    /// only audible channel (design: goals.md "Player role"). Recomputed
+    /// daily by `evaluate_faith`.
+    pub organized_faith: Vec<bool>,
+    /// Hours of prophetic flood warning remaining per camp (Noah pattern);
+    /// a warned camp shelters and rations through the flood.
+    pub warned_hours: Vec<u32>,
+    /// True while a flood is raging (set by `spawn_flood`, ended by the
+    /// next daily `evaluate_faith`).
+    pub flood_active: bool,
+    /// Day the current flood started (0 when none has).
+    pub flood_start_day: u32,
+    /// Day the next periodic flood strikes.
+    pub flood_next_day: u32,
+    /// Prophetic warnings the god sent, for the audit trail.
+    pub prophecies: Vec<CampProphecy>,
+    /// Every flood the world has seen, warned or not.
+    pub floods: Vec<FloodEvent>,
 }
 
 impl Simulation {
@@ -567,12 +608,16 @@ impl Simulation {
                     break;
                 }
             }
-            let base = FIRST_NAMES[i % FIRST_NAMES.len()];
-            let name = if i >= FIRST_NAMES.len() {
-                format!("{base} II")
-            } else {
-                base.to_string()
-            };
+            // Everyone is named by the deterministic syllable generator,
+            // flavoured by the camp's clan faction; a collision with an
+            // already-founded human earns a roman-numeral serial.
+            let faction_idx = camp.id % CLAN_FACTIONS.len();
+            let mut name = names::generate_name(&mut rng, faction_idx);
+            while humans.names.contains(&name) {
+                let serial = humans.name_serials[faction_idx];
+                humans.name_serials[faction_idx] += 1;
+                name = format!("{name} {}", roman_numeral(serial + 1));
+            }
             let story = culture.stories[camp.id % culture.stories.len()].clone();
             humans.spawn(
                 &mut rng,
@@ -635,6 +680,14 @@ impl Simulation {
             deaths: Vec::new(),
             whisper_budget: WHISPERS_PER_DAY,
             whisper_log: Vec::new(),
+            kin_reunions: Vec::new(),
+            organized_faith: vec![false; camp_count],
+            warned_hours: vec![0; camp_count],
+            flood_active: false,
+            flood_start_day: 0,
+            flood_next_day: FLOOD_FIRST_DAY,
+            prophecies: Vec::new(),
+            floods: Vec::new(),
             camp_governance: (0..camp_count)
                 .map(|_| CampGovernance {
                     form: GovernanceForm::HouseholdAutonomy,
@@ -662,6 +715,23 @@ impl Simulation {
         let Some(ia) = self.humans.index_of(a) else {
             return false;
         };
+        // The god is unseen until believed: a whisper reaches a camp only
+        // through the seer of a camp with organized religion. Before a camp
+        // is organized, the god is silent everywhere (goals.md "Player role").
+        let camp = self.humans.camp_id[ia];
+        match kind {
+            WhisperKind::Prophecy { camp: warned } => {
+                // Only the camp's own seer can carry the warning.
+                if warned != camp || self.seer_of(camp) != Some(a) {
+                    return false;
+                }
+            }
+            _ => {
+                if self.seer_of(camp).is_none() {
+                    return false;
+                }
+            }
+        }
         match kind {
             WhisperKind::SteadyCounsel => {
                 let camp = self.humans.camp_id[ia];
@@ -684,6 +754,18 @@ impl Simulation {
             WhisperKind::QuietHonor => {
                 self.humans.reputation[ia] =
                     (self.humans.reputation[ia] as u32 + WHISPER_MAGNITUDE as u32).min(100) as u8;
+            }
+            WhisperKind::Prophecy { camp } => {
+                // The warning lands: the seer hears the god and the camp
+                // prepares — the Noah pattern (warnings, not wonders).
+                self.warned_hours[camp] = FLOOD_WARNING_HOURS;
+                self.prophecies.push(CampProphecy {
+                    day: self.day,
+                    hour: self.hour,
+                    camp,
+                    seer_id: a,
+                    flood_day: self.flood_next_day,
+                });
             }
         }
         self.whisper_budget -= 1;
@@ -725,6 +807,17 @@ impl Simulation {
                     }
                 }
             }
+
+            // Periodic floods: the god's warning system has something to warn
+            // about. The flood is the world's disaster, not the god's tool —
+            // only a prophetic warning (the Noah pattern) prepares a camp.
+            if self.day >= self.flood_next_day {
+                self.spawn_flood();
+                self.flood_next_day = self.day + FLOOD_INTERVAL_DAYS;
+            }
+            // Daily faith: hardship feeds piety, plenty erodes it, and
+            // organized camps gain seers the god can speak through.
+            self.evaluate_faith();
         }
 
         // Stage 1: Atmosphere & Hydrology (parallel over 201,600 cells)
@@ -741,6 +834,9 @@ impl Simulation {
 
         // Stage 5: Social Memory, Barter, Lore, Courtship & Childbirth
         self.stage_social_and_kinship();
+
+        // Stage 5b: Genealogy — long-lost kin recognise each other in passing.
+        self.check_kin_recognition();
 
         // Stage 6: Fauna, Faith, Governance & Historical Era Evaluation
         self.fauna.step_all(&mut self.rng, &self.grid);
@@ -938,6 +1034,14 @@ impl Simulation {
             let camp_id = self.humans.camp_id[i];
             // Collapsed camps are inert: skip discovery, building & harvest.
             if self.camp_collapse[camp_id].is_some() {
+                continue;
+            }
+
+            // The god's flood: foraging stops in drowned camps unless the
+            // prophetic warning reached the seer — the warned camp shelters
+            // and rations, the rest wade.
+            if self.flood_active && self.warned_hours.get(camp_id).is_none_or(|&h| h == 0) {
+                self.humans.action[i] = ActionKind::Foraging;
                 continue;
             }
             let r = self.humans.r[i];
@@ -1462,22 +1566,39 @@ impl Simulation {
                 pending_births.push((a, b));
                 // Childbirth costs energy, but never below the starvation
                 // line: a birth must not be a death sentence for the parents.
-                self.humans.kcal[a] = (self.humans.kcal[a] - 260.0).max(900.0);
-                self.humans.kcal[b] = (self.humans.kcal[b] - 220.0).max(900.0);
+                // A camp struck by flood without the god's warning cannot
+                // ration — its mothers lose more of the reserve.
+                let birth_floor = if self.flood_active
+                    && self
+                        .warned_hours
+                        .get(self.humans.camp_id[a])
+                        .is_none_or(|&h| h == 0)
+                {
+                    400.0
+                } else {
+                    900.0
+                };
+                self.humans.kcal[a] = (self.humans.kcal[a] - 260.0).max(birth_floor);
+                self.humans.kcal[b] = (self.humans.kcal[b] - 220.0).max(birth_floor);
             }
         }
 
         // Spawn children after peer iteration so indices remain stable during loop
         for (pa, pb) in pending_births {
-            let next_num = self.humans.len() + 1;
-            let base_idx = next_num % FIRST_NAMES.len();
-            let serial = self.humans.name_serials[base_idx];
-            self.humans.name_serials[base_idx] += 1;
-            let name = format!("{} {}", FIRST_NAMES[base_idx], roman_numeral(serial + 3));
+            // Everyone is named by the deterministic syllable generator,
+            // flavoured by the clan faction; a collision with an existing
+            // name earns a roman-numeral serial.
+            let faction_idx = self.humans.faction_idx[pa];
+            let mut name = names::generate_name(&mut self.rng, faction_idx);
+            if self.humans.names.contains(&name) {
+                let slot = faction_idx % self.humans.name_serials.len();
+                let serial = self.humans.name_serials[slot];
+                self.humans.name_serials[slot] += 1;
+                name = format!("{name} {}", roman_numeral(serial + 3));
+            }
             let r = self.humans.r[pa];
             let c = self.humans.c[pa];
             let camp_id = self.humans.camp_id[pa];
-            let faction_idx = self.humans.faction_idx[pa];
             let story = self.culture.stories[camp_id % self.culture.stories.len()].clone();
 
             let child_id = self.humans.spawn(

@@ -544,7 +544,11 @@ impl WorldGrid {
         {
             return false;
         }
+        self.spacing_clear(r, c)
+    }
 
+    /// No structure or ruin within [`MIN_STRUCTURE_SPACING`] of `(r, c)`.
+    fn spacing_clear(&self, r: i32, c: i32) -> bool {
         let r_min = (r - (MIN_STRUCTURE_SPACING - 1)).max(0);
         let r_max = (r + (MIN_STRUCTURE_SPACING - 1)).min(ROWS as i32 - 1);
         let c_min = (c - (MIN_STRUCTURE_SPACING - 1)).max(0);
@@ -561,6 +565,36 @@ impl WorldGrid {
             }
         }
         true
+    }
+
+    /// Place a structure exempt from the per-camp structure cap. The covenant
+    /// stone is a sign of faith, not a dwelling: a camp's hut cap must not bar
+    /// the faithful from raising it. Passability and spacing still apply.
+    pub fn place_structure_uncapped(
+        &mut self,
+        kind: StructureKind,
+        r: i32,
+        c: i32,
+        camp_id: usize,
+        builder_name: &str,
+    ) -> Option<u32> {
+        if !self.is_passable(r, c) || !self.spacing_clear(r, c) {
+            return None;
+        }
+        let id = self.structures.len() as u32;
+        self.structures.push(Structure {
+            id,
+            kind,
+            r,
+            c,
+            camp_id,
+            builder_name: builder_name.to_string(),
+        });
+        self.structure_grid[Self::idx(r, c)] = id as i32;
+        if let Some(cnt) = self.camp_structure_counts.get_mut(camp_id) {
+            *cnt += 1;
+        }
+        Some(id)
     }
 
     pub fn place_structure(

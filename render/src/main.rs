@@ -999,11 +999,23 @@ impl VulkanApp {
                             .filter(|&ix| self.sim.humans.alive[ix])
                         {
                             let id = self.sim.humans.ids[idx];
-                            if ui.button("Whisper: quiet honor").clicked() {
+                            // The god is unseen until believed: a whisper reaches a
+                            // camp only through the seer of a camp with organized
+                            // faith (goals.md "Player role"). Before a camp is
+                            // organized the god is silent, so say so instead of
+                            // showing buttons that would do nothing.
+                            let god_can_be_heard =
+                                self.sim.seer_of(self.sim.humans.camp_id[idx]).is_some();
+                            if !god_can_be_heard {
+                                ui.label(
+                                    "The god is silent: no seer can hear you until a camp reaches organized faith.",
+                                );
+                            }
+                            if god_can_be_heard && ui.button("Whisper: quiet honor").clicked() {
                                 self.sim
                                     .apply_whisper(sim_core::WhisperKind::QuietHonor, id, id);
                             }
-                            if ui.button("Whisper: steady counsel").clicked() {
+                            if god_can_be_heard && ui.button("Whisper: steady counsel").clicked() {
                                 self.sim.apply_whisper(
                                     sim_core::WhisperKind::SteadyCounsel,
                                     id,
@@ -1028,7 +1040,9 @@ impl VulkanApp {
                                 best.map(|(_, pid)| pid)
                             });
                             if let Some(peer_id) = partner {
-                                if ui.button("Whisper: encourage kinship").clicked() {
+                                if god_can_be_heard
+                                    && ui.button("Whisper: encourage kinship").clicked()
+                                {
                                     self.sim.apply_whisper(
                                         sim_core::WhisperKind::EncourageKinship,
                                         id,

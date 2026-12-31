@@ -7,9 +7,21 @@ world's rules. You're the observer — no omnipotent control — just watching f
 and being able to say *why*. Time is unbounded.
 
 ## Player role
-- Observer, not director. Small "whispers" — tiny interventions, like a nudge in the ear —
-  never omnipotent control.
-- The "win" is the insight and the story, not a score.
+- The player **is the god** — but a god of influence, not of power. The god has no
+  direct agency over the world: no smiting, no spawning, no editing. Every ability is
+  a *whisper* (a tiny nudge — 3 per in-world day, ±5 per meter) or a *warning*.
+- **Unseen until believed.** The god is not perceptible to most people. Once a camp
+  reaches organised religion (hardship-born piety + a standing stone + a critical
+  mass of faithful), its **seer** — the camp's religious head — becomes the god's
+  only audible channel. Whispers reach a camp only through a seer who is already
+  listening; before a camp is organised, the god is silent everywhere.
+- **Warnings, not wonders.** Natural disasters, climate and other world-events are
+  not the god's tools of control but of *forewarning* — the Noah pattern: the god
+  sees the flood coming, tells the seer, the seer warns the camp, and the camp that
+  prepares is spared. The god cannot prevent the event; it can only prepare the
+  faithful. Preparation has mechanical weight (a warned camp's governance holds up
+  better under crisis, and a warned camp forages through the flood).
+- Observer, not director: the "win" is the insight and the story, not a score.
 
 ## Emergent collapse
 - Collapse must emerge naturally from the rules (starvation, conflict, disease,
@@ -25,6 +37,14 @@ The experience goal is *insight*, not points:
 
 - **Attachment.** Named humans with kinship, bonds and reputations — the player
   should care about individuals, not abstractions.
+- **Named individuals.** Everyone is named by a deterministic syllable generator
+  flavoured by their clan faction — no "Ayla II" serials, and no two living
+  neighbours share a name.
+- **Family trees & long-lost kin.** Every birth records its parents; ancestry can
+  be traced on demand, and when strangers from different camps meet and share a
+  recent ancestor (within three generations), they recognise each other — kin
+  bonds re-form, the two camps warm toward each other, and the shared blood enters
+  both humans' lore.
 - **Legible causality.** Every collapse, reform and migration can be explained:
   the report names the governance failure, the stressor, and the buffer (or the
   missing buffer) that decided it.

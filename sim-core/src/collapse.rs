@@ -712,6 +712,10 @@ impl Simulation {
                 counts[self.humans.camp_id[i]] += 1;
             }
         }
+        // Humans who migrated into each camp during this hour — the doorstep
+        // kin recognition excludes same-hour movers: household-mates are not
+        // *long-lost* relatives.
+        let mut moved_this_hour = vec![0usize; camp_count];
 
         for camp_id in 0..camp_count {
             if self.camp_collapse[camp_id].is_some() {
@@ -796,6 +800,14 @@ impl Simulation {
                         counts[camp_id] -= 1;
                         counts[target] += 1;
                         moved += 1;
+                        moved_this_hour[target] += 1;
+                        // Doorstep recognition: camps sit far apart and never
+                        // intermingle in passing, so migration is the world's
+                        // only cross-camp contact — a migrant arriving among
+                        // long-lost relatives is recognised the moment they
+                        // arrive (same-hour movers are household-mates, not
+                        // long-lost).
+                        self.recognise_arriving_kin(m, target, camp_id, &moved_this_hour);
                     }
                 }
             }
@@ -813,6 +825,44 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::Simulation;
+
+    /// Forces a camp to organized religion: pious members, a standing stone
+    /// and critical mass — so its seer can hear the god's whispers (the god
+    /// is unseen until believed, goals.md "Player role").
+    fn organize_camp(sim: &mut Simulation, camp: usize) {
+        for i in 0..sim.humans.len() {
+            if sim.humans.alive[i] && sim.humans.camp_id[i] == camp {
+                sim.humans.piety[i] = 90;
+            }
+        }
+        let c = &sim.camps[camp];
+        let mut placed = false;
+        for (dr, dc) in [(7, 7), (8, 6), (6, 8), (9, 9), (7, 9), (9, 7), (10, 10)] {
+            if sim
+                .grid
+                .place_structure(
+                    crate::grid::StructureKind::StandingStone,
+                    c.r + dr,
+                    c.c + dc,
+                    camp,
+                    "seer",
+                )
+                .is_some()
+            {
+                placed = true;
+                break;
+            }
+        }
+        assert!(placed, "could not place a standing stone");
+        sim.evaluate_faith();
+        for i in 0..sim.humans.len() {
+            if sim.humans.alive[i] && sim.humans.camp_id[i] == camp {
+                sim.humans.piety[i] = 90;
+            }
+        }
+        sim.evaluate_faith();
+        assert!(sim.is_organized(camp), "camp {camp} should be organized");
+    }
 
     /// Starve camp 0's humans with no leader at home and run the governance
     /// and collapse evaluators directly (one call per hour, in `step_hour`
@@ -1201,6 +1251,10 @@ mod tests {
     #[test]
     fn whispers_are_bounded_nudges() {
         let mut sim = Simulation::new(11);
+        // The god is unseen until believed: organize the camp so its seer
+        // can hear the whispers.
+        let camp0 = sim.humans.camp_id[0];
+        organize_camp(&mut sim, camp0);
         // Find a bonded pair for the kinship whisper.
         let pair: Option<(u32, u32)> = (0..sim.humans.len()).find_map(|i| {
             sim.humans.bonds[i]

@@ -4,8 +4,8 @@
 #[cfg(test)]
 use sim_core::LegacyKind;
 use sim_core::{
-    CampStress, GovernanceChange, LegacyEntry, RecipeKind, Ruin, Simulation, WhisperLog,
-    WorldHistoryEntry,
+    CampStress, FloodEvent, GovernanceChange, KinReunion, LegacyEntry, RecipeKind, Ruin,
+    Simulation, WhisperLog, WorldHistoryEntry,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -313,6 +313,15 @@ pub struct RunReport {
     pub forgotten_recipes: Vec<RecipeKind>,
     /// Observer whispers spent during the run (card 5).
     pub whispers: Vec<WhisperLog>,
+    /// Per-camp organized-religion flag at report time. The god is only
+    /// perceivable through the seers of camps that have reached it.
+    pub organized_faith: Vec<bool>,
+    /// (camp, seer name) for every camp with organized faith.
+    pub seers: Vec<(usize, String)>,
+    /// Recorded long-lost-kin reunions (genealogy).
+    pub kin_reunions: Vec<KinReunion>,
+    /// Every flood the world has seen, warned or not (the Noah pattern).
+    pub floods: Vec<FloodEvent>,
     pub ruins: Vec<Ruin>,
 }
 
@@ -540,6 +549,60 @@ pub fn to_json(report: &RunReport) -> String {
             r.id, r.kind.label(), r.r, r.c, r.camp_id, r.collapsed_day, r.integrity
         ));
     }
+    s.push_str("],");
+
+    s.push_str("\"organized_faith\":[");
+    for (i, f) in report.organized_faith.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(if *f { "true" } else { "false" });
+    }
+    s.push_str("],");
+
+    s.push_str("\"seers\":[");
+    for (i, (camp, name)) in report.seers.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"camp\":{},\"name\":\"{}\"}}",
+            camp,
+            json_escape(name)
+        ));
+    }
+    s.push_str("],");
+
+    s.push_str("\"kin_reunions\":[");
+    for (i, k) in report.kin_reunions.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"day\":{},\"hour\":{},\"id_a\":{},\"id_b\":{},\"camp_a\":{},\"camp_b\":{},\"ancestor\":\"{}\",\"ancestor_id\":{},\"generations_apart\":{}}}",
+            k.day,
+            k.hour,
+            k.id_a,
+            k.id_b,
+            k.camp_a,
+            k.camp_b,
+            json_escape(&k.ancestor_name),
+            k.ancestor_id,
+            k.generations_apart
+        ));
+    }
+    s.push_str("],");
+
+    s.push_str("\"floods\":[");
+    for (i, f) in report.floods.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            "{{\"day\":{},\"hour\":{},\"camp\":{},\"warned\":{},\"ended_day\":{}}}",
+            f.day, f.hour, f.camp, f.warned, f.ended_day
+        ));
+    }
     s.push(']');
 
     s.push('}');
@@ -720,6 +783,64 @@ pub fn to_human(report: &RunReport) -> String {
         }
     }
 
+    let organized = report.organized_faith.iter().filter(|f| **f).count();
+    s.push_str(&format!(
+        "\nFaith & Kin (organized faith: {}/{} camps):\n",
+        organized,
+        report.organized_faith.len()
+    ));
+    if report.seers.is_empty() {
+        s.push_str("  (no seers — no camp has reached organized religion)\n");
+    } else {
+        for (camp, name) in &report.seers {
+            s.push_str(&format!("  Camp {} — seer {}\n", camp, name));
+        }
+    }
+    s.push_str(&format!(
+        "  Long-lost kin reunions: {}\n",
+        report.kin_reunions.len()
+    ));
+    for k in report.kin_reunions.iter().take(5) {
+        s.push_str(&format!(
+            "    day {}, hour {} — humans {} & {} (camps {}, {}) share ancestor {} ({} generations back)\n",
+            k.day,
+            k.hour,
+            k.id_a,
+            k.id_b,
+            k.camp_a,
+            k.camp_b,
+            k.ancestor_name,
+            k.generations_apart
+        ));
+    }
+    if report.kin_reunions.len() > 5 {
+        s.push_str(&format!(
+            "    ... (+{} more — full list in --json)\n",
+            report.kin_reunions.len() - 5
+        ));
+    }
+    let warned = report.floods.iter().filter(|f| f.warned).count();
+    s.push_str(&format!(
+        "  Floods: {} (warned: {})\n",
+        report.floods.len(),
+        warned
+    ));
+    for f in report.floods.iter().take(5) {
+        s.push_str(&format!(
+            "    day {}, hour {} — struck camp {}, warned: {}\n",
+            f.day,
+            f.hour,
+            f.camp,
+            if f.warned { "yes" } else { "no" }
+        ));
+    }
+    if report.floods.len() > 5 {
+        s.push_str(&format!(
+            "    ... (+{} more — full list in --json)\n",
+            report.floods.len() - 5
+        ));
+    }
+
     s.push_str(&format!("\nRuins ({} remaining):\n", report.ruins.len()));
     if report.ruins.is_empty() {
         s.push_str("  (none)\n");
@@ -858,6 +979,10 @@ mod report_tests {
             forgotten_legacy: Vec::new(),
             forgotten_recipes: Vec::new(),
             whispers: Vec::new(),
+            organized_faith: Vec::new(),
+            seers: Vec::new(),
+            kin_reunions: Vec::new(),
+            floods: Vec::new(),
         }
     }
 

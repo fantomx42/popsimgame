@@ -22,13 +22,15 @@ knowledge that fades. Time unbounded. Win = the story + the insight.
 - `render` desktop frontend (winit + Vulkan + egui): live map, 6 layers, tabbed inspector incl. Governance; the dead are never drawn or averaged
 - Survival verified: seed-42 world survives 60+ years with population stable at the 84 cap (births fill vacancies 1:1)
 - **Millennia-scale boundedness proof**: `tools --seed 42 --years 1000` → exit 0, 0 violations, 365,000 days in ~62 min; one legitimate governance-failure collapse leaves ruins + fading lore. "Time is unbounded" holds end-to-end
-- 47 workspace tests (26 sim-core, 21 tools); clippy-clean and rustfmt-clean; release build (LTO thin)
+- 58 workspace tests (37 sim-core, 21 tools); clippy-clean and rustfmt-clean; release build (LTO thin)
+- **Godot "Ruins & Memory" exhibit viewer** (`ruins-and-memory/`, built 2026-12-30/31): read-only Godot 4.8 scene loading `data/exhibit.json` (a compact extract of the seed-42 1,000-year report) — camp governance timeline, per-camp causal chains, ruins and fading lore. JSON bridge only, no sim-core changes; built through the Godot MCP workflow
 
 ## In work
-- (none — full backlog verified; see TODO.md for the verification log)
+- **God-player design (decided 2026-12-31, overnight implementation)**: the player is the god — influence-only (whispers + warnings, never control); the god is perceivable only through the seer of a camp with organised religion; natural disasters (floods) arrive as prophetic warnings the god can send (Noah pattern); deterministic syllable name generator; family trees with long-lost-kin recognition. Design rationale in goals.md "Player role"; mechanics summary in AGENTS.md.
 
 ## Not started
-- Godot prototype (decided 2026-12-30, user delegated the call): **"Ruins & Memory" exhibit viewer** — a read-only Godot scene that loads real `tools --json` run reports and renders the collapse timeline, ruin decay and fading lore as an interactive observer exhibit. JSON bridge only: no sim-core changes, no renderer rewrite; built through the Godot MCP workflow end-to-end. Full rationale + acceptance criteria in TODO.md.
+- (none)
 
 ## Ideas (append here as they come up)
-- (none yet)
+- Future god abilities to consider: omens visible to *all* camps (light, not voice), migration nudges (inspire a scout journey), dreams sent to the sick — all still whisper-budget bounded.
+- Genealogy surface: a lineage tab in the inspector showing the full family tree (parents/grandparents/children/siblings) once kin recognition ships.

@@ -9,6 +9,20 @@ version 0.1.0, resolver 2):
 - `render` — native desktop frontend (winit + Vulkan via `ash` + `egui`).
 - `tools` — headless CLI for verification, benchmarking and JSON reports.
 
+## Design direction — the god player (decided 2026-12-31)
+The player *is* the god, but influence-only: whispers (3/day, ±5/meter) and
+forewarnings (the Noah pattern), never direct control. The god is perceivable only
+through the **seer** of a camp that has reached organised faith (`god.rs`:
+camp mean piety ≥ 70 from hardship + a standing stone + ≥ 6 members). Whispers and
+prophetic warnings are refused in unorganised camps. A prophetic warning prepares a
+camp: halved legitimacy drain while it lasts, and flood foraging protection. Floods
+are periodic (every 120 days) for low-lying flood-prone camps
+(`FoundingCamp::flood_prone`). People are named by a deterministic syllable
+generator (`names.rs`); births record parentage, and cross-camp strangers sharing a
+common ancestor within three generations re-form kin bonds (`genealogy.rs`). Keep
+all of it deterministic and seeded — same seed → same names, same reunions, same
+faith. Full design rationale: goals.md "Player role".
+
 ## Tool & Exploration Rules
 
 - Do NOT run exploratory `find`, `fd`, `rg`, `grep`, `tree`, or recursive `ls`
