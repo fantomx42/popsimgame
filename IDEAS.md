@@ -39,7 +39,24 @@ knowledge that fades. Time unbounded. Win = the story + the insight.
     effects (foraging halt + birth floor in every unwarned camp) may be too
     punishing on harsh seeds; decide whether flood frequency or lethality needs
     a tune, or whether extinction is the honest Neolithic outcome.
-  - Prophetic warnings rarely overlap a flood window (`warned_hours` decays
-    daily; seed 3 saw 2 of 304 floods forewarned). If the Noah story should
-    fire more often, let a prophecy persist until the next flood, or schedule
-    floods shortly after a seer's warning.
+  - Prophetic warnings rarely overlap a flood window. (Fixed in the
+    double-check pass: `warned_hours` was decaying 1/day, stretching the 72-hour
+    warning into 72 days; it now decays 24/day for the documented 3 days of
+    grace, pinned by `warning_grace_is_three_days_not_seventy_two`.) Post-fix
+    seed 3 saw 1 of 304 floods forewarned. If the Noah story should fire more
+    often, let a prophecy persist until the next flood, or schedule floods
+    shortly after a seer's warning.
+- Minor (cosmetic, not a bug): the name-serial roman-numeral offset differs
+  between the founding spawn (`roman_numeral(serial + 1)`) and the birth path
+  (`roman_numeral(serial + 3)`). Harmless — they share one monotonic per-faction
+  counter, so suffixes never collide — but aligning the offsets would be tidier.
+- God-player accessibility (observations from the double-check probe, not bugs):
+  - On benign seed 1 no camp ever organized (peak mean piety 66 < the 70
+    threshold, seer_days 0 across all five camps), so for the first century the
+    god never got a voice. Hardship-born piety is by design, but decide whether
+    benign seeds deserve a gentler road to faith — or accept a silent god until
+    crisis.
+  - The "Hold Sacred Rite" UI button (+12 piety to every living human, no cost,
+    no cooldown, no seer gate) is a free piety lever that bypasses both the
+    hardship ladder and the seer-only whisper gate. Decide whether it should be
+    budgeted like whispers or gated, or left as an intentional god shortcut.

@@ -197,9 +197,11 @@ impl Simulation {
             }
         }
 
-        // Prophetic warnings age one day per day (72 hours = 3 days of grace).
+        // Prophetic warnings age in hours: one in-world day consumes 24 of
+        // the 72, so a warning grants exactly 3 days of grace before it
+        // lapses (a camp must hear the prophecy again to stay warned).
         for w in &mut self.warned_hours {
-            *w = w.saturating_sub(1);
+            *w = w.saturating_sub(24);
         }
     }
 
@@ -440,6 +442,34 @@ mod tests {
         sim.evaluate_faith();
         assert!(!sim.flood_active);
         assert!(sim.floods[0].ended_day > 0);
+    }
+
+    #[test]
+    fn warning_grace_is_three_days_not_seventy_two() {
+        let mut sim = Simulation::new(42);
+        organize(&mut sim, 0);
+        let seer = sim.seer_of(0).expect("seer");
+        sim.whisper_budget = WHISPERS_PER_DAY;
+        assert!(sim.apply_whisper(WhisperKind::Prophecy { camp: 0 }, seer, 0));
+        assert_eq!(sim.warned_hours[0], FLOOD_WARNING_HOURS);
+
+        // One in-world day consumes 24 of the 72 warning hours.
+        for days in 1..=2 {
+            sim.day += 1;
+            sim.evaluate_faith();
+            assert_eq!(
+                sim.warned_hours[0],
+                FLOOD_WARNING_HOURS - 24 * days,
+                "day {days}: the warning ages by 24 hours"
+            );
+        }
+
+        // Three days of grace, then the warning lapses: the camp must hear
+        // the prophecy again to stay warned (the regression this pins is a
+        // decay of 1/day, which stretched 72 hours into 72 days).
+        sim.day += 1;
+        sim.evaluate_faith();
+        assert_eq!(sim.warned_hours[0], 0, "grace expired after 3 days");
     }
 
     #[test]
