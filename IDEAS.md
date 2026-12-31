@@ -34,3 +34,12 @@ knowledge that fades. Time unbounded. Win = the story + the insight.
 ## Ideas (append here as they come up)
 - Future god abilities to consider: omens visible to *all* camps (light, not voice), migration nudges (inspire a scout journey), dreams sent to the sick — all still whisper-budget bounded.
 - Genealogy surface: a lineage tab in the inspector showing the full family tree (parents/grandparents/children/siblings) once kin recognition ships.
+- Balance follow-ups from the overnight 100-year probes (seeds 1/2/3/7/123, `god_probe`):
+  - seeds 2 and 3 go extinct by year 100 (final pop 0) — the flood's world-wide
+    effects (foraging halt + birth floor in every unwarned camp) may be too
+    punishing on harsh seeds; decide whether flood frequency or lethality needs
+    a tune, or whether extinction is the honest Neolithic outcome.
+  - Prophetic warnings rarely overlap a flood window (`warned_hours` decays
+    daily; seed 3 saw 2 of 304 floods forewarned). If the Noah story should
+    fire more often, let a prophecy persist until the next flood, or schedule
+    floods shortly after a seer's warning.
